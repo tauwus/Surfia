@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notifikasi_title">Notifikasi</string>
+    <!-- %1$s = website address the child tried to open -->
+    <string name="notifikasi_request_title">Mencoba membuka %1$s</string>
+    <!-- %1$s = content category, e.g. "Perjudian" -->
+    <string name="notifikasi_category">Kategori: %1$s</string>
+    <string name="notifikasi_block">Blokir</string>
+    <string name="notifikasi_allow">Izinkan</string>
+</resources>

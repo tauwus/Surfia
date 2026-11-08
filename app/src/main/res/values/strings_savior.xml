@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Aktifkan "Savior" (Figma 280:1292): protection off -->
+    <string name="savior_status_off">Tidak Aktif</string>
+    <string name="savior_title_activate">Aktifkan “Savior”</string>
+    <string name="savior_subtitle_off">“Savior” tidak aktif\nKlik untuk mengaktifkan perlindungan</string>
+    <string name="savior_power_activate">Aktifkan perlindungan</string>
+
+    <!-- Nonaktifkan "Savior" (Figma 280:1304): protection on -->
+    <string name="savior_status_on">Aktif</string>
+    <string name="savior_title_deactivate">Nonaktifkan “Savior”</string>
+    <string name="savior_subtitle_on">“Savior” aktif\nKlik untuk mematikan perlindungan</string>
+    <string name="savior_power_deactivate">Matikan perlindungan</string>
+</resources>

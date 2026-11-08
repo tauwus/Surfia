@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="laporan_title">Laporan Aktifitas</string>
+    <string name="laporan_visited">Dikunjungi</string>
+    <string name="laporan_blocked">Diblokir</string>
+    <string name="laporan_total">Total</string>
+    <string name="laporan_daily_title">Konten Negatif per Hari</string>
+    <string name="laporan_category_title">Kategori Terbanyak</string>
+    <!-- %1$d = share of the category, e.g. "70%" -->
+    <string name="laporan_percent">%1$d%%</string>
+    <!-- TalkBack, one bar of the daily chart; %1$s = day, %2$d = count -->
+    <string name="laporan_day_value_cd">%1$s: %2$d</string>
+</resources>

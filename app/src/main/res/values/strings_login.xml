@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="login_brand">Surfia</string>
+    <string name="login_subtitle">Masuk akun anda</string>
+    <string name="login_email_label">Alamat Email</string>
+    <string name="login_password_label">Kata Sandi</string>
+    <string name="login_remember_me">Ingat Saya</string>
+    <string name="login_forgot_password">Lupa kata sandi?</string>
+    <string name="login_submit">Masuk</string>
+    <string name="login_footer_prompt">Belum punya akun?</string>
+    <string name="login_footer_action">Daftar</string>
+</resources>

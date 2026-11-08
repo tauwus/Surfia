@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Content Blocked (Figma 280:1316): full-screen page the child sees when a site is blocked -->
+    <string name="blocked_brand">Surfia</string>
+    <string name="blocked_title">KONTEN\nDIBLOKIR</string>
+    <string name="blocked_message">Maaf, Halaman yang kamu akses mengandung unsur negatif. Kami telah memberi notifikasi kepada orang tua kamu.</string>
+    <string name="blocked_close">Tutup</string>
+</resources>

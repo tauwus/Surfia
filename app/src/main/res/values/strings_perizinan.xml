@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="perizinan_title">Perizinan</string>
+    <string name="perizinan_subtitle">Aktifkan izin berikut untuk melanjutkan</string>
+    <string name="perizinan_accessibility">Aksesibilitas</string>
+    <string name="perizinan_notification">Notifikasi</string>
+    <string name="perizinan_device_admin">Perangkat Admin</string>
+    <string name="perizinan_media_capture">Media Capture</string>
+    <string name="perizinan_continue">Lanjutkan</string>
+</resources>

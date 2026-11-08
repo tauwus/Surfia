@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="data_anak_title">Data Anak</string>
+    <string name="data_anak_subtitle">Kelola data dan perangkat anak di sini.</string>
+    <string name="data_anak_registered">Anak terdaftar</string>
+    <string name="data_anak_count">%1$d anak</string>
+    <!-- "6 tahun · Laki-laki" -->
+    <string name="data_anak_age_gender">%1$s · %2$s</string>
+    <string name="data_anak_edit">Ubah data %1$s</string>
+    <string name="data_anak_birth_date">Tanggal lahir</string>
+    <string name="data_anak_protection">Perlindungan Savior</string>
+    <string name="data_anak_protection_on">Aktif</string>
+    <string name="data_anak_protection_off">Tidak aktif</string>
+    <string name="data_anak_open_report">Lihat Laporan Aktifitas</string>
+    <!-- Two spaces after "+", as in Figma; quoted so they are kept. -->
+    <string name="data_anak_add_child">"+  Tambah Anak"</string>
+    <string name="data_anak_linking_hint">Tambahkan anak, lalu aktifkan savior untuk mulai mendampingi.</string>
+    <string name="data_anak_sample_note">Data anak dan perangkat di atas adalah contoh.</string>
+</resources>

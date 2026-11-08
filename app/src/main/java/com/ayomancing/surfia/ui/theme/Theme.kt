@@ -1,58 +1,115 @@
 package com.ayomancing.surfia.ui.theme
 
-import android.app.Activity
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+/** One status color set: light tint, strong main color, and the text color used on the tint. */
+@Immutable
+data class StatusColors(val container: Color, val main: Color, val onContainer: Color)
+
+/** Surfia colors that have no Material 3 role. Read them with `SurfiaTheme.colors`. */
+@Immutable
+data class SurfiaColors(
+    val bgStart: Color,
+    val decoration: Color,
+    val cardInCard: Color,
+    val strokeCic: Color,
+    val screenBackground: Color,
+    val textStrong: Color,
+    val textMuted: Color,
+    val textHint: Color,
+    val textWarm: Color,
+    val dividerSoft: Color,
+    val accentAmber: Color,
+    val infoContainer: Color,
+    val positiveTint: Color,
+    val negativeTint: Color,
+    val segmentBorder: Color,
+    val saviorOn: StatusColors,
+    val saviorOff: StatusColors,
+    val blocked: StatusColors,
+)
+
+private val LightSurfiaColors = SurfiaColors(
+    bgStart = SurfiaBgStart,
+    decoration = SurfiaDecoration,
+    cardInCard = SurfiaCardInCard,
+    strokeCic = SurfiaStrokeCic,
+    screenBackground = SurfiaBackground,
+    textStrong = SurfiaTextStrong,
+    textMuted = SurfiaTextMuted,
+    textHint = SurfiaTextHint,
+    textWarm = SurfiaTextWarm,
+    dividerSoft = SurfiaDividerSoft,
+    accentAmber = SurfiaAccentAmber,
+    infoContainer = SurfiaInfoContainer,
+    positiveTint = SurfiaPositiveTint,
+    negativeTint = SurfiaNegativeTint,
+    segmentBorder = SurfiaSegmentBorder,
+    saviorOn = StatusColors(container = SurfiaDcOn, main = SurfiaPmOn, onContainer = SurfiaPmOn),
+    saviorOff = StatusColors(container = SurfiaDcOff, main = SurfiaPmOff, onContainer = SurfiaPmOffText),
+    blocked = StatusColors(container = SurfiaBlockedDc, main = SurfiaBlockedPm, onContainer = SurfiaBlockedText),
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
+    primary = SurfiaPrimary,
+    onPrimary = SurfiaWhite,
+    primaryContainer = SurfiaBgStart,
+    onPrimaryContainer = SurfiaPrimary,
 
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+    // Green = Savior on / positive content
+    tertiary = SurfiaPmOn,
+    onTertiary = SurfiaWhite,
+    tertiaryContainer = SurfiaDcOn,
+    onTertiaryContainer = SurfiaPmOn,
+
+    // Red = blocked / negative content
+    error = SurfiaBlockedPm,
+    onError = SurfiaWhite,
+    errorContainer = SurfiaBlockedDc,
+    onErrorContainer = SurfiaBlockedText,
+
+    background = SurfiaWhite,
+    onBackground = SurfiaTextPrimary,
+    surface = SurfiaWhite,
+    onSurface = SurfiaTextPrimary,
+    surfaceVariant = SurfiaCardInCard,
+    onSurfaceVariant = SurfiaTextSecondary,
+    surfaceContainerLowest = SurfiaWhite,
+    surfaceContainerLow = SurfiaCardInCard,
+    surfaceContainer = SurfiaSurfaceMuted,
+    surfaceContainerHigh = SurfiaBackground,
+    surfaceContainerHighest = SurfiaBackground,
+
+    outline = SurfiaStrokeCic,
+    outlineVariant = SurfiaBorder,
 )
 
+private val LocalSurfiaColors = staticCompositionLocalOf { LightSurfiaColors }
+
+/**
+ * The Figma design is light-only and uses fixed brand colors, so this theme turns off
+ * dynamic color (wallpaper colors) and dark mode. Add a dark scheme here once one is designed.
+ */
 @Composable
-fun SurfiaTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
-    content: @Composable () -> Unit
-) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+fun SurfiaTheme(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalSurfiaColors provides LightSurfiaColors) {
+        MaterialTheme(
+            colorScheme = LightColorScheme,
+            typography = Typography,
+            shapes = Shapes,
+            content = content,
+        )
     }
+}
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+object SurfiaTheme {
+    val colors: SurfiaColors
+        @Composable @ReadOnlyComposable get() = LocalSurfiaColors.current
 }

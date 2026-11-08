@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pilih_anak_title">Pilih Anak</string>
+    <string name="pilih_anak_subtitle">Pilih profil anak untuk perangkat ini</string>
+    <string name="pilih_anak_add_child">Tambah Anak</string>
+    <string name="pilih_anak_add_symbol" translatable="false">+</string>
+</resources>

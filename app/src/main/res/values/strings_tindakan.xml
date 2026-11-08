@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tindakan_title">Lakukan Tindakan!</string>
+    <!-- %1$s = child name, %2$s = website address -->
+    <string name="tindakan_message">Oh tidak! %1$s mengakses %2$s harus mengizinkan akses?</string>
+    <string name="tindakan_block">Blokir akses</string>
+    <string name="tindakan_allow">Izinkan akses</string>
+    <string name="tindakan_blocked_list">Daftar website yang diblokir</string>
+</resources>

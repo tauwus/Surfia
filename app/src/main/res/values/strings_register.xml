@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="register_title">Daftar Akun Surfia</string>
+    <string name="register_full_name">Nama Lengkap</string>
+    <string name="register_email">Alamat Email</string>
+    <string name="register_password">Kata Sandi</string>
+    <string name="register_confirm_password">Ulangi Sandi</string>
+    <!-- Terms line: "<prefix> <link> <suffix>"; spaces are added in code. -->
+    <string name="register_terms_prefix">Saya menyetujui</string>
+    <string name="register_terms_link">Ketentuan Layanan &amp; Kebijakan Privasi</string>
+    <string name="register_terms_suffix">Perlindungan Anak Surfia.</string>
+    <string name="register_submit">Daftar Sekarang</string>
+    <string name="register_have_account">Sudah punya akun?</string>
+    <string name="register_login">Masuk</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pilih_pengguna_title">Pilih Pengguna</string>
+    <string name="pilih_pengguna_subtitle">Pilih profil yang akan menggunakan perangkat ini</string>
+    <string name="pilih_pengguna_parent">Orang Tua</string>
+    <string name="pilih_pengguna_child">Anak</string>
+    <string name="pilih_pengguna_logout">Keluar</string>
+</resources>

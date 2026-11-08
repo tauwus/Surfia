@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lakukan Tindakan: "Access alert" illustration (Figma 280:945), a document with a shield.
+     The "!" on the shield is a text layer, drawn by the screen. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="116dp"
+    android:height="109dp"
+    android:viewportWidth="116"
+    android:viewportHeight="109">
+    <!-- Document: 82x87 white, 14 corners -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M18,4H72A14,14 0,0 1,86 18V77A14,14 0,0 1,72 91H18A14,14 0,0 1,4 77V18A14,14 0,0 1,18 4Z" />
+    <!-- Document heading: 55x17 box with a 6 inside border, 5 corners (stroke centred 3 inside) -->
+    <path
+        android:strokeColor="#456238"
+        android:strokeWidth="6"
+        android:pathData="M23,23H68A2,2 0,0 1,70 25V32A2,2 0,0 1,68 34H23A2,2 0,0 1,21 32V25A2,2 0,0 1,23 23Z" />
+    <!-- Document lines -->
+    <path
+        android:fillColor="#456238"
+        android:pathData="M21,48H58A3,3 0,0 1,58 54H21A3,3 0,0 1,21 48Z" />
+    <path
+        android:fillColor="#456238"
+        android:pathData="M21,65H47A3,3 0,0 1,47 71H21A3,3 0,0 1,21 65Z" />
+    <!-- Protection shield (59x62 at 57,42): white fill and a 6 stroke masked to the inside -->
+    <group
+        android:translateX="57"
+        android:translateY="42">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M28.9434,0L59,12.1967V34.5574C58.2579,45.3989 48.239,54.5464 28.9434,62C9.6478,53.8689 0,44.7213 0,34.5574V12.1967L28.9434,0Z" />
+        <group>
+            <clip-path android:pathData="M28.9434,0L59,12.1967V34.5574C58.2579,45.3989 48.239,54.5464 28.9434,62C9.6478,53.8689 0,44.7213 0,34.5574V12.1967L28.9434,0Z" />
+            <path
+                android:strokeColor="#456238"
+                android:strokeWidth="6"
+                android:pathData="M28.9434,0L59,12.1967V34.5574C58.2579,45.3989 48.239,54.5464 28.9434,62C9.6478,53.8689 0,44.7213 0,34.5574V12.1967L28.9434,0Z" />
+        </group>
+    </group>
+</vector>

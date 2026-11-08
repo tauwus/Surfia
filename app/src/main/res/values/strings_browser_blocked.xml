@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Red tile drawn over a harmful image in another app (Figma 280:1332). -->
+    <string name="browser_blocked_title">GAMBAR\nDIBLOKIR</string>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- %1$s = parent name -->
+    <string name="home_greeting">Hi, %1$s</string>
+    <string name="home_notifications">Notifikasi</string>
+    <string name="home_child_label">Nama anak ditinjau</string>
+    <string name="home_child_all">Semua</string>
+    <string name="home_child_picker">Pilih anak</string>
+
+    <string name="home_summary_title">Ringkasan Bulanan</string>
+    <string name="home_summary_percentage">Persentase</string>
+    <string name="home_summary_positive">Positif</string>
+    <string name="home_summary_negative">Negatif</string>
+    <!-- %1$d = percentage of positive content -->
+    <string name="home_summary_percent_value">%1$d%%</string>
+    <string name="home_summary_sentence">Anak kamu akses %1$d%% konten positif</string>
+
+    <string name="home_period_all">Semua</string>
+    <string name="home_period_daily">Harian</string>
+    <string name="home_period_monthly">Bulanan</string>
+
+    <string name="home_content_positive">Konten positif</string>
+    <string name="home_content_negative">Konten negatif</string>
+    <!-- %1$s = website domain -->
+    <string name="home_lock_site">Kunci %1$s</string>
+    <string name="home_unlock_site">Buka kunci %1$s</string>
+
+    <string name="home_lock_title">Apakah Anda yakin ingin mengunci situs web tersebut?</string>
+    <string name="home_lock_message">Browser akan memblokir situs web tersebut, dan akses ke sana akan memerlukan izin.</string>
+    <!-- Not in Figma: the same dialog for a site that is already locked. -->
+    <string name="home_unlock_title">Apakah Anda yakin ingin membuka kunci situs web tersebut?</string>
+    <string name="home_unlock_message">Browser akan mengizinkan akses ke situs web tersebut tanpa perlu izin.</string>
+    <string name="home_dialog_cancel">Batal</string>
+    <string name="home_dialog_confirm">Konfirmasi</string>
+</resources>

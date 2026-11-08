@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lakukan Tindakan: blue top half with the curved bottom edge (Figma 280:935). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="412dp"
+    android:height="524dp"
+    android:viewportWidth="412"
+    android:viewportHeight="524">
+    <path
+        android:fillColor="#1E40AF"
+        android:pathData="M0,0H412V420.676C390.637,489.559 323.496,524 210.578,524C110.63,524 40.437,493.249 0,431.746V0Z" />
+</vector>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profil_title">Profil</string>
+    <string name="profil_subtitle">Informasi akun dan pengaturan Anda.</string>
+    <string name="profil_role_children">Orang tua · %1$d anak terdaftar</string>
+    <string name="profil_email_label">Email</string>
+    <string name="profil_phone_label">Nomor telepon</string>
+    <string name="profil_edit">Edit Profil</string>
+    <string name="profil_settings_heading">Pengaturan akun</string>
+    <string name="profil_setting_izin_blokir">Izin &amp; Blokir</string>
+    <string name="profil_setting_izin_blokir_desc">Kelola izin dan blokir website</string>
+    <string name="profil_setting_notifikasi">Notifikasi</string>
+    <string name="profil_setting_notifikasi_desc">Aktivitas anak &amp; permintaan akses</string>
+    <string name="profil_setting_notifikasi_on">Aktif</string>
+    <string name="profil_setting_password">Ubah kata sandi</string>
+    <string name="profil_setting_password_desc">Jaga keamanan akun Anda</string>
+    <string name="profil_setting_help">Pusat bantuan</string>
+    <string name="profil_setting_help_desc">Panduan dan hubungi kami</string>
+    <string name="profil_logout">Keluar</string>
+    <string name="profil_app_version">Surfia · Versi %1$s</string>
+    <string name="profil_sample_note">Informasi akun di atas adalah contoh.</string>
+</resources>
