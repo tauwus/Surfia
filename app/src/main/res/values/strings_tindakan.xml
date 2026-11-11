@@ -5,5 +5,9 @@
     <string name="tindakan_message">Oh tidak! %1$s mengakses %2$s harus mengizinkan akses?</string>
     <string name="tindakan_block">Blokir akses</string>
     <string name="tindakan_allow">Izinkan akses</string>
+    <!-- %1$s = category label -->
+    <string name="tindakan_category">Kategori: %1$s</string>
+    <string name="tindakan_evidence">Bukti layar dari perangkat anak</string>
+    <string name="tindakan_evidence_cd">Tangkapan layar saat konten diblokir</string>
     <string name="tindakan_blocked_list">Daftar website yang diblokir</string>
 </resources>

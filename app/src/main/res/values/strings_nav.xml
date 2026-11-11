@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Toast for buttons whose screen isn't designed yet -->
+    <string name="nav_coming_soon">Fitur ini belum tersedia</string>
+    <string name="nav_all_children">Semua anak</string>
+</resources>

@@ -1,0 +1,13 @@
+# Surfia backend on Cloudflare Workers (free plan, no card needed).
+# Setup steps: docs/SETUP.md. Secrets are set with `wrangler secret put <NAME>`, never written here.
+name = "surfia-api"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+
+[vars]
+# Firebase project id (Project settings → General). ID tokens must be issued for this project.
+FIREBASE_PROJECT_ID = "surfia-app"
+
+# Secrets (wrangler secret put …):
+#   GOOGLE_SERVICE_ACCOUNT  full JSON of a Firebase service-account key
+#   TYPESAFE_API_KEY        optional; without it classification answers 503 and the app uses its keyword filter

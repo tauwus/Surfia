@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Surfia's device admin asks for no policies: activating it only stops the app from being
+     uninstalled until the admin is turned off in Settings. -->
+<device-admin>
+    <uses-policies />
+</device-admin>

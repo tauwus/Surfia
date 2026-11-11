@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="verify_title">Verifikasi Email</string>
+    <string name="verify_subtitle">Kami mengirim link verifikasi ke</string>
+    <string name="verify_steps">Buka email tersebut (cek juga folder spam), ketuk link verifikasinya, lalu kembali ke aplikasi ini.</string>
+    <string name="verify_check">Saya sudah verifikasi</string>
+    <string name="verify_checking">Memeriksa…</string>
+    <string name="verify_resend_prompt">Tidak menerima email?</string>
+    <string name="verify_resend">Kirim ulang</string>
+    <!-- %1$s = remaining time, e.g. 0:42 -->
+    <string name="verify_resend_wait">Kirim ulang link dalam %1$s</string>
+    <string name="verify_change_account">Gunakan akun lain</string>
+    <string name="verify_demo_hint">Mode demo: email tidak dikirim. Ketuk \"Saya sudah verifikasi\" untuk lanjut.</string>
+</resources>

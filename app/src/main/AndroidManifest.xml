@@ -2,7 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Asked on the Perizinan screen (Android 13+); see permissions/SurfiaPermissions.kt. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
+        android:name=".SurfiaApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -20,6 +25,58 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- "Perangkat Admin" on the Perizinan screen. No policies (res/xml/device_admin.xml). -->
+        <receiver
+            android:name=".permissions.SurfiaDeviceAdminReceiver"
+            android:description="@string/perizinan_device_admin_description"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+        <!-- "Aksesibilitas" on the Perizinan screen: checks pages in other browsers on a child
+             device (child/monitor). Only the system can bind it; its capabilities and the
+             disclosure text are in res/xml/accessibility_service_config.xml. -->
+        <service
+            android:name=".child.monitor.SurfiaAccessibilityService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+        <!-- Konten Diblokir over another browser, opened by the service above. -->
+        <activity
+            android:name=".child.monitor.BlockedActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.ayomancing.surfia.blocked"
+            android:theme="@style/Theme.Surfia" />
+        <!-- Screen gallery for development. Listed after MainActivity so Android Studio's
+             "default activity" stays MainActivity; disabled in release builds. -->
+        <activity
+            android:name=".ui.dev.DevGalleryActivity"
+            android:enabled="${devGalleryEnabled}"
+            android:exported="true"
+            android:label="Surfia Galeri"
+            android:taskAffinity="com.ayomancing.surfia.gallery"
+            android:theme="@style/Theme.Surfia"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>

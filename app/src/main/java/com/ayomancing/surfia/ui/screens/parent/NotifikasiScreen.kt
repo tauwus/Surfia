@@ -25,6 +25,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -78,6 +80,8 @@ fun NotifikasiScreen(
     onAllow: (AccessRequest) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Tapping a still pending card opens its details (Lakukan Tindakan); null = not tappable. */
+    onOpen: ((AccessRequest) -> Unit)? = null,
 ) {
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(
@@ -95,6 +99,7 @@ fun NotifikasiScreen(
                     request = request,
                     onBlock = { onBlock(request) },
                     onAllow = { onAllow(request) },
+                    onOpen = onOpen?.let { open -> { open(request) } },
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
             }
@@ -141,6 +146,7 @@ private fun AccessRequestCard(
     onBlock: () -> Unit,
     onAllow: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpen: (() -> Unit)? = null,
 ) {
     val colors = SurfiaTheme.colors
     val shape = RoundedCornerShape(11.dp)
@@ -156,7 +162,16 @@ private fun AccessRequestCard(
             .padding(start = 17.dp, end = 24.dp)
             .fillMaxWidth()
             .shadow(4.dp, shape)
-            .background(edgeColor, shape),
+            .background(edgeColor, shape)
+            .then(
+                if (onOpen != null && pending) {
+                    Modifier
+                        .clip(shape)
+                        .clickable(onClickLabel = stringResource(R.string.notifikasi_open_cd), onClick = onOpen)
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         Column(
             Modifier

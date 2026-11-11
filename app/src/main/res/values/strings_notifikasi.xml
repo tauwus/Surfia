@@ -7,4 +7,6 @@
     <string name="notifikasi_category">Kategori: %1$s</string>
     <string name="notifikasi_block">Blokir</string>
     <string name="notifikasi_allow">Izinkan</string>
+    <!-- TalkBack action on a pending card -->
+    <string name="notifikasi_open_cd">lihat detail</string>
 </resources>

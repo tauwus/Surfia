@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Notification channels (shown in the system's app notification settings) -->
+    <string name="notif_channel_incidents_name">Peringatan konten</string>
+    <string name="notif_channel_incidents_desc">Pemberitahuan saat anak mencoba membuka konten negatif.</string>
+    <string name="notif_channel_protection_name">Status perlindungan</string>
+    <string name="notif_channel_protection_desc">Menunjukkan bahwa Surfia sedang melindungi perangkat ini.</string>
+
+    <!-- Incident notification. %1$s = child name, %2$s = website domain -->
+    <string name="notif_incident_title">Oh tidak! %1$s mencoba membuka %2$s</string>
+    <!-- %1$s = content category, e.g. "Perjudian" -->
+    <string name="notif_incident_text">Kategori: %1$s. Ketuk untuk memblokir atau mengizinkan.</string>
+    <!-- Used when the push carries no child name -->
+    <string name="notif_child_fallback">Anak Anda</string>
+    <!-- Used when the push carries no domain -->
+    <string name="notif_domain_fallback">sebuah situs</string>
+    <!-- Lock-screen version, without the child name or the site -->
+    <string name="notif_incident_public_title">Peringatan konten</string>
+    <string name="notif_incident_public_text">Buka kunci perangkat untuk melihat detail.</string>
+    <string name="notif_action_block">Blokir</string>
+    <string name="notif_action_allow">Izinkan</string>
+</resources>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dialog_save">Simpan</string>
+    <string name="dialog_cancel">Batal</string>
+    <string name="dialog_ok">OK</string>
+    <string name="dialog_add">Tambah</string>
+
+    <string name="dialog_child_add_title">Tambah Anak</string>
+    <string name="dialog_child_edit_title">Ubah Data Anak</string>
+    <string name="dialog_child_name">Nama anak</string>
+    <string name="dialog_child_birth_date">Tanggal lahir</string>
+    <string name="dialog_child_pick_date">Pilih tanggal</string>
+    <string name="dialog_child_gender">Jenis kelamin</string>
+
+    <string name="dialog_site_title">Tambah Website</string>
+    <string name="dialog_site_address">Alamat website</string>
+    <string name="dialog_site_hint">contoh.com</string>
+    <string name="dialog_site_allow">Izinkan</string>
+    <string name="dialog_site_block">Blokir</string>
+
+    <string name="dialog_profile_title">Edit Profil</string>
+    <string name="dialog_profile_name">Nama lengkap</string>
+    <string name="dialog_profile_phone">Nomor telepon</string>
+</resources>

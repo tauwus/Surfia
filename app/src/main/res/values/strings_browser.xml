@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Surfia's child browser (child/browser). -->
+    <string name="browser_url_hint">Cari atau ketik alamat web</string>
+    <string name="browser_back">Kembali</string>
+    <string name="browser_forward">Maju</string>
+    <string name="browser_reload">Muat ulang</string>
+    <string name="browser_stop">Berhenti memuat</string>
+    <string name="browser_secure">Koneksi aman</string>
+    <string name="browser_not_secure">Koneksi tidak aman</string>
+
+    <!-- Savior status pill in the top bar. -->
+    <string name="browser_status_idle">Savior aktif</string>
+    <string name="browser_status_checking">Memeriksa…</string>
+    <string name="browser_status_safe">Aman</string>
+    <string name="browser_status_blocked">Diblokir</string>
+    <string name="browser_status_description">Status Savior: %1$s</string>
+
+    <!-- Tile drawn in the page over a harmful image. -->
+    <string name="browser_image_blocked">Gambar diblokir</string>
+
+    <!-- Start page (nothing loaded yet). -->
+    <string name="browser_start_title">Jelajahi internet dengan aman</string>
+    <string name="browser_start_message">Ketik alamat web atau kata kunci di atas. Savior memeriksa setiap halaman dan gambar untukmu.</string>
+</resources>

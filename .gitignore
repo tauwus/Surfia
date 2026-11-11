@@ -13,3 +13,18 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Firebase (local config and secrets)
+.firebaserc
+app/google-services.json
+firebase-debug.log*
+worker/.dev.vars
+worker/node_modules/
+worker/.wrangler/
+worker/dist/
+
+# Personal tooling and IDE state
+.claude/
+.mcp.json
+/.idea/deploymentTargetSelector.xml
+/.idea/deviceManager.xml

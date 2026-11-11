@@ -1,0 +1,143 @@
+package com.ayomancing.surfia.classifier
+
+import com.ayomancing.surfia.data.model.BlockRule
+import com.ayomancing.surfia.data.model.ContentCategory
+import com.ayomancing.surfia.data.model.domainMatches
+import com.ayomancing.surfia.data.model.normalizeDomain
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * Fungsi 1's decision engine: domain rules → cache → Jev ([remote]) → keyword fallback.
+ *
+ * - [remote] null means demo mode: text is judged by [KeywordClassifier], images are always Aman.
+ * - [rules] is the family's live rule list (whitelist + blacklist); the most specific matching
+ *   domain wins, so a whitelisted `edu.example.com` beats a blacklisted `example.com`.
+ * - A blacklist rule without a negative category (e.g. a site the parent added by hand) reports
+ *   [ContentCategory.Pornografi], so a blocked Verdict always carries a negative category. Rules
+ *   written from an incident keep the incident's category.
+ * - Only Jev answers (and demo-mode keyword answers) are cached. A keyword answer given because
+ *   Jev failed is not cached, so the next call retries Jev.
+ * - [imagePreparer] turns raw PNG/JPEG bytes into the base64 JPEG the callable accepts; it is a
+ *   parameter only so tests can avoid android.graphics.
+ */
+class SurfiaContentClassifier(
+    private val remote: RemoteClassifier?,
+    private val rules: StateFlow<List<BlockRule>>,
+    private val threshold: Float = DEFAULT_BLOCK_THRESHOLD,
+    private val cache: VerdictCache = VerdictCache(),
+    private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val imagePreparer: (ByteArray) -> String? = { ImagePreparer.toBase64Jpeg(it) },
+) : ContentClassifier {
+
+    override fun ruleVerdict(url: String): Verdict? {
+        val domain = normalizeDomain(url)
+        if (domain.isEmpty()) return null
+        val rule = rules.value
+            .filter { it.domain.isNotEmpty() && domainMatches(domain, it.domain) }
+            .maxByOrNull { it.domain.length }
+            ?: return null
+        return if (rule.blocked) {
+            val category = rule.category?.takeIf { it.isNegative } ?: ContentCategory.Pornografi
+            Verdict(category, 1f, certain(category), blocked = true, source = VerdictSource.Rule)
+        } else {
+            Verdict(ContentCategory.Aman, 1f, certain(ContentCategory.Aman), blocked = false, source = VerdictSource.Rule)
+        }
+    }
+
+    override suspend fun classifyText(url: String?, text: String): Verdict {
+        url?.let(::ruleVerdict)?.let { return it }
+
+        val trimmed = text.trim()
+        if (!hasMeaningfulLength(trimmed)) return safe()
+        val payload = trimmed.take(MAX_TEXT_CHARS)
+
+        val key = VerdictCache.textKey(url, payload)
+        cache.get(key, nowMillis())?.let { return it.copy(source = VerdictSource.Cache) }
+
+        val remoteResult = remote?.let { r -> callRemote { r.classifyText(payload, url) } }
+        val verdict = if (remoteResult != null) {
+            verdictFrom(remoteResult.probabilities, VerdictSource.Jev, remoteResult)
+        } else {
+            val probabilities = withContext(Dispatchers.Default) { KeywordClassifier.probabilities(payload) }
+            verdictFrom(probabilities, VerdictSource.Keyword)
+        }
+        if (remoteResult != null || remote == null) cache.put(key, verdict, nowMillis())
+        return verdict
+    }
+
+    override suspend fun classifyImage(url: String?, image: ByteArray, format: ImageFormat): Verdict {
+        url?.let(::ruleVerdict)?.let { return it }
+        // Keywords can't judge images; without Jev an image is shown.
+        val client = remote ?: return safe()
+
+        val key = VerdictCache.imageKey(url, image)
+        cache.get(key, nowMillis())?.let { return it.copy(source = VerdictSource.Cache) }
+
+        val base64 = withContext(Dispatchers.Default) { runCatching { imagePreparer(image) }.getOrNull() }
+            ?: return safe()
+        val result = callRemote { client.classifyImage(base64, ImageFormat.Jpeg, url) } ?: return safe()
+        return verdictFrom(result.probabilities, VerdictSource.Jev, result)
+            .also { cache.put(key, it, nowMillis()) }
+    }
+
+    /**
+     * Picks the category and applies the threshold. Blocked when the most likely negative category
+     * has probability ≥ [threshold]; that category is then reported even if Aman scored higher
+     * (only possible with a threshold below 0.5). Otherwise the most likely category is reported.
+     */
+    private fun verdictFrom(
+        probabilities: Map<ContentCategory, Float>,
+        source: VerdictSource,
+        remoteResult: RemoteResult? = null,
+    ): Verdict {
+        val complete = ContentCategory.entries.associateWith { probabilities[it] ?: 0f }
+        val topNegative = complete.filterKeys { it.isNegative }.maxBy { it.value }
+        val blocked = topNegative.value >= threshold
+        val category = if (blocked) topNegative.key else complete.maxBy { it.value }.key
+        val confidence = remoteResult?.takeIf { it.category == category }?.confidence
+            ?: complete.getValue(category)
+        return Verdict(category, confidence, complete, blocked, source)
+    }
+
+    /** Calls Jev with a timeout; null on timeout or any error (the caller falls back). */
+    private suspend fun <T> callRemote(block: suspend () -> T): T? = try {
+        withTimeoutOrNull(REMOTE_TIMEOUT_MILLIS) { block() }
+    } catch (e: CancellationException) {
+        // Rethrow if we were cancelled; a cancelled Firebase task just counts as a failure.
+        currentCoroutineContext().ensureActive()
+        null
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun hasMeaningfulLength(text: String): Boolean {
+        var count = 0
+        for (c in text) {
+            if (c.isLetterOrDigit() && ++count >= MIN_TEXT_CHARS) return true
+        }
+        return false
+    }
+
+    private fun safe() = Verdict(
+        ContentCategory.Aman, 1f, certain(ContentCategory.Aman), blocked = false, source = VerdictSource.Keyword,
+    )
+
+    private fun certain(category: ContentCategory): Map<ContentCategory, Float> =
+        ContentCategory.entries.associateWith { if (it == category) 1f else 0f }
+
+    companion object {
+        /** Text with fewer letters/digits than this is Aman without asking Jev. */
+        const val MIN_TEXT_CHARS = 40
+
+        /** Text is cut to this many characters before classifying (the callable's own limit). */
+        const val MAX_TEXT_CHARS = 12_000
+
+        const val REMOTE_TIMEOUT_MILLIS = 8_000L
+    }
+}

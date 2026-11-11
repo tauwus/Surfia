@@ -26,6 +26,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -83,6 +85,10 @@ fun LakukanTindakanScreen(
     onAllowAccess: () -> Unit,
     onOpenBlockedList: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Category the classifier found, shown under the alert ("Kategori: Perjudian"). */
+    categoryLabel: String? = null,
+    /** Screenshot taken on the child device when the content was blocked (Fungsi 2 evidence). */
+    evidence: ImageBitmap? = null,
 ) {
     BoxWithConstraints(
         modifier
@@ -99,6 +105,7 @@ fun LakukanTindakanScreen(
             AlertHeader(childName = childName, domain = domain)
 
             Spacer(Modifier.height(24.dp))
+            EvidenceCard(categoryLabel = categoryLabel, evidence = evidence)
             Spacer(Modifier.weight(75f))
             Column(
                 Modifier
@@ -223,6 +230,44 @@ private fun ActionButton(text: String, color: Color, onClick: () -> Unit) {
         shape = RoundedCornerShape(8.dp),
         textStyle = ArimoStyles.button.copy(fontSize = 14.sp, lineHeight = 16.sp),
     )
+}
+
+/** Category chip and the evidence screenshot, between the alert and the buttons. Nothing when both are missing. */
+@Composable
+private fun EvidenceCard(categoryLabel: String?, evidence: ImageBitmap?) {
+    if (categoryLabel == null && evidence == null) return
+    val shape = MaterialTheme.shapes.medium
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 25.dp)
+            .background(Color.White, shape)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (categoryLabel != null) {
+            Text(
+                text = stringResource(R.string.tindakan_category, categoryLabel),
+                style = ArimoStyles.label,
+                color = SurfiaTheme.colors.blocked.onContainer,
+                modifier = Modifier
+                    .background(SurfiaTheme.colors.blocked.container, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+        if (evidence != null) {
+            Text(stringResource(R.string.tindakan_evidence), style = ArimoStyles.label, color = SurfiaTheme.colors.textMuted)
+            Image(
+                bitmap = evidence,
+                contentDescription = stringResource(R.string.tindakan_evidence_cd),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 280.dp)
+                    .clip(RoundedCornerShape(8.dp)),
+            )
+        }
+    }
 }
 
 @Preview(name = "Lakukan Tindakan", widthDp = 412, heightDp = 917)

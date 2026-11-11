@@ -7,4 +7,14 @@
     <string name="perizinan_device_admin">Perangkat Admin</string>
     <string name="perizinan_media_capture">Media Capture</string>
     <string name="perizinan_continue">Lanjutkan</string>
+    <string name="perizinan_device_admin_description">Mencegah Surfia dihapus tanpa sepengetahuan orang tua.</string>
+    <string name="perizinan_device_admin_explanation">Dengan mengaktifkan admin perangkat, Surfia tidak bisa dihapus sebelum admin ini dimatikan lagi di Pengaturan. Surfia tidak mengubah atau menghapus data apa pun di perangkat.</string>
+    <string name="perizinan_a11y_title">Aktifkan Aksesibilitas</string>
+    <string name="perizinan_a11y_intro">Izin ini hanya bisa dinyalakan di Pengaturan. Setelah halaman Aksesibilitas terbuka:</string>
+    <string name="perizinan_a11y_step1">Cari Surfia di bagian \"Aplikasi yang didownload\" (di Android lama: \"Layanan yang didownload\"). Surfia akan ditandai.</string>
+    <string name="perizinan_a11y_step2">Ketuk Surfia, lalu nyalakan \"Gunakan Surfia\".</string>
+    <string name="perizinan_a11y_step3">Ketuk Izinkan, lalu kembali ke Surfia.</string>
+    <string name="perizinan_a11y_open">Buka Pengaturan</string>
+    <string name="perizinan_a11y_unavailable">Layanan aksesibilitas Surfia belum tersedia di versi aplikasi ini, jadi Surfia belum muncul di Pengaturan Aksesibilitas. Izin ini bisa dilewati untuk sekarang.</string>
+    <string name="perizinan_settings_missing">Halaman pengaturan ini tidak tersedia di perangkat Anda.</string>
 </resources>
