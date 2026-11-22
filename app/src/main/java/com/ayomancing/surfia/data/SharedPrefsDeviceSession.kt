@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** This device's role, stored in SharedPreferences as "parent" or "child:<childId>". */
+/** This device's role, stored in SharedPreferences as "parent" or "child:<childId>", and the intro flag. */
 class SharedPrefsDeviceSession(context: Context) : DeviceSession {
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -22,9 +22,16 @@ class SharedPrefsDeviceSession(context: Context) : DeviceSession {
         _role.value = role
     }
 
+    override val onboardingDone: Boolean get() = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
+
+    override fun completeOnboarding() {
+        prefs.edit { putBoolean(KEY_ONBOARDING_DONE, true) }
+    }
+
     private companion object {
         const val PREFS = "surfia_session"
         const val KEY_ROLE = "role"
+        const val KEY_ONBOARDING_DONE = "onboarding_done"
     }
 }
 

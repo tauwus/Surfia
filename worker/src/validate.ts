@@ -18,6 +18,10 @@ export interface TextRequest {
   url?: string;
 }
 
+export interface DomainRequest {
+  domain: string;
+}
+
 export interface ImageRequest {
   imageBase64: string;
   format: JevImageFormat;
@@ -47,6 +51,22 @@ export function parseTextRequest(data: unknown): TextRequest {
     throw new ApiError("invalid-argument", "`text` is empty.");
   }
   return { text, url: parseUrl(input.url) };
+}
+
+const MAX_DOMAIN_CHARS = 253;
+const DOMAIN_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
+
+/** A host name such as `contoh.com` (lowercased; a leading `www.` and a trailing dot dropped). */
+export function parseDomainRequest(data: unknown): DomainRequest {
+  const input = requireObject(data);
+  if (typeof input.domain !== "string") {
+    throw new ApiError("invalid-argument", "`domain` must be a string.");
+  }
+  const domain = input.domain.trim().toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
+  if (domain.length === 0 || domain.length > MAX_DOMAIN_CHARS || !DOMAIN_PATTERN.test(domain)) {
+    throw new ApiError("invalid-argument", "`domain` is not a valid host name.");
+  }
+  return { domain };
 }
 
 export function parseImageRequest(data: unknown): ImageRequest {

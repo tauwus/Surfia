@@ -40,6 +40,13 @@ interface ContentClassifier {
 
     /** Rule-only check for a URL, before loading it (no network). Null = no rule for this domain. */
     fun ruleVerdict(url: String): Verdict?
+
+    /**
+     * Judges a site by its name, before its page is read: [DomainKeywords] at once, then Jev.
+     * [domain] is normalized. Null when it couldn't be decided (Jev unreachable); the caller
+     * then relies on the page text and may ask again later. Rules are not applied here.
+     */
+    suspend fun classifyDomain(domain: String): Verdict?
 }
 
 enum class ImageFormat(val id: String) { Png("png"), Jpeg("jpeg") }

@@ -22,7 +22,7 @@ Semua layanan di bawah ini memakai paket gratis dan **tidak butuh kartu kredit**
 
 | Bagian | Layanan | Paket gratis |
 |---|---|---|
-| Login, verifikasi email, database, push notification | **Firebase Spark**: Authentication, Firestore, Cloud Messaging (FCM) | Firestore: 50 ribu baca, 20 ribu tulis, dan 20 ribu hapus per hari, plus penyimpanan 1 GiB. Auth, email verifikasi, dan FCM gratis. |
+| Login, verifikasi email, database, push notification | **Firebase Spark**: Authentication, Firestore, Cloud Messaging (FCM) | Firestore: 50 ribu baca, 20 ribu tulis, dan 20 ribu hapus per hari, plus penyimpanan 1 GiB. Auth, email verifikasi, dan FCM gratis. Email Surfia lewat Resend gratis sampai 3.000 per bulan. |
 | Server (klasifikasi, kirim push) | **Cloudflare Workers** (paket Free) | 100 ribu request per hari. |
 | Klasifikasi konten | **Jev (TypeSafe)**, *opsional* | **Berbayar** per token, lihat [Biaya](#6-biaya). Tanpa key, aplikasi memakai filter kata kunci offline. |
 
@@ -47,7 +47,7 @@ HP (aplikasi Surfia) ──► Firebase Auth       daftar, login, email verifika
 | Akun Cloudflare | Daftar gratis di <https://dash.cloudflare.com/sign-up>, lalu verifikasi email-nya. |
 | **Node.js 22.12 atau lebih baru** | Hanya dipakai di komputer untuk build dan deploy Worker, bukan di HP. Unduh versi LTS dari <https://nodejs.org>. Cek dengan `node -v`. |
 | **Android Studio** | Versi terbaru, untuk menjalankan aplikasi. |
-| HP Android atau emulator | **Android 10 (API 29) atau lebih baru**, dengan **Google Play** (dibutuhkan untuk push notification). |
+| HP Android atau emulator | **Android 11 (API 30) atau lebih baru**, dengan **Google Play** (dibutuhkan untuk push notification). Deteksi konten di dalam aplikasi lain (tangkapan layar) butuh Android 11. |
 
 > Semua perintah di panduan ini bisa dijalankan di **Terminal Android Studio** (tab *Terminal* di bawah), PowerShell, atau Git Bash, kecuali yang ditandai khusus.
 
@@ -115,7 +115,9 @@ Kalau mau mengubah nama pengirim atau isinya:
 2. Pilih **Email address verification**, lalu klik ikon pensil.
 3. Ubah **Sender name** (misalnya `Surfia`) dan **Subject** sesuai keinginan, lalu **Save**.
 
-Di paket Spark, Firebase tidak bisa mengirim kode 6 digit. Yang tersedia adalah **link verifikasi**. Pengirimnya `noreply@<project-id>.firebaseapp.com`, dan email ini sering masuk folder spam.
+Di paket Spark, Firebase tidak bisa mengirim kode 6 digit. Yang tersedia adalah **link verifikasi**. Tanpa pengaturan tambahan, pengirimnya `noreply@<project-id>.firebaseapp.com` (sering masuk spam), dan link-nya membuka halaman Firebase di browser.
+
+Template ini tidak wajib diubah. Surfia mengirim email verifikasinya sendiri dari `surfia.my.id`, dengan link yang langsung membuka aplikasi ([langkah 3.8](#38-email-verifikasi-dari-domain-surfiamyid)). Email Firebase hanya dipakai sebagai cadangan.
 
 ### 2.5 Buat database Firestore
 
@@ -340,6 +342,97 @@ Perintah lain di `worker/`:
 | `npm run build` | Cek tipe, lalu bundling tanpa deploy (hasil di `dist/`). |
 | `npx wrangler tail` | Melihat log Worker yang sudah di-deploy secara langsung. |
 
+### 3.8 Email verifikasi dari domain surfia.my.id
+
+Template email Firebase tidak bisa diedit, jadi **Surfia mengirim email verifikasinya sendiri**:
+1. Aplikasi meminta Worker (`POST /v1/auth/send-verification`).
+2. Worker meminta Firebase membuat kode verifikasi tanpa mengirim email.
+3. Worker mengirim email bertampilan Surfia lewat **Resend**, dari `noreply@surfia.my.id`.
+
+Hasil akhirnya:
+- Link di email berbentuk `https://api.surfia.my.id/auth/action?mode=verifyEmail&oobCode=…`.
+- Di HP yang sudah memasang Surfia, mengetuk link itu **langsung membuka aplikasi**, bukan browser (Android App Links). Aplikasi menerapkan kodenya, lalu layar Verifikasi Email lanjut sendiri.
+- Di komputer atau HP tanpa Surfia, link itu dibuka Worker dan diteruskan ke halaman Firebase, yang tetap memverifikasi email-nya.
+- Selama Resend belum siap (key belum dipasang atau domain belum terverifikasi), aplikasi otomatis memakai email bawaan Firebase. Jadi pendaftaran tidak pernah macet.
+
+Semuanya gratis. Paket gratis Resend memberi 3.000 email per bulan, maksimal 100 per hari. Worker membatasi 1 email per menit dan 5 per jam per akun.
+
+**Prasyarat:** domain `surfia.my.id` dikelola di Cloudflare, dan Worker `surfia-api` sudah punya custom domain `api.surfia.my.id` (dashboard Cloudflare → **Workers & Pages → surfia-api → Settings → Domains & Routes**). Cek dengan membuka `https://api.surfia.my.id/v1/health`.
+
+#### a. Daftarkan sertifikat aplikasi (Worker)
+
+Android hanya membuka link di aplikasi kalau domain-nya "mengakui" aplikasi itu, lewat file `https://api.surfia.my.id/.well-known/assetlinks.json` yang dibuat Worker. File itu berisi sidik jari (SHA-256) sertifikat yang menandatangani APK.
+
+1. Ambil sidik jari debug key di komputer kalian:
+   ```bash
+   keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android
+   ```
+   Di Windows, `keytool` ada di `C:\Program Files\Android\Android Studio\jbr\bin\`. Salin baris **SHA256**.
+2. Buka `worker/wrangler.toml` dan tambahkan sidik jari itu ke `ANDROID_CERT_SHA256`, dipisah koma. **Setiap anggota tim punya debug key sendiri**, jadi tambahkan punya semua anggota yang build aplikasi, dan nanti juga release key-nya. Sidik jari bukan rahasia, jadi aman di-commit.
+3. Deploy dari folder `worker/`:
+   ```bash
+   npm run deploy
+   ```
+4. Buka `https://api.surfia.my.id/.well-known/assetlinks.json`. Harus tampil JSON berisi `com.ayomancing.surfia` dan sidik jari tadi.
+
+#### b. Siapkan Resend dan domain pengirim
+
+1. Daftar gratis di <https://resend.com/signup>, lalu verifikasi email akunnya.
+2. Menu **Domains → Add Domain**, isi `surfia.my.id`. Region bebas; pilih yang terdekat, misalnya *Tokyo* atau *Singapore* kalau tersedia.
+3. Resend menampilkan beberapa record DNS: **MX** dan **TXT** (SPF) untuk subdomain `send`, **TXT** DKIM (`resend._domainkey`), dan opsional **TXT** DMARC (`_dmarc`).
+   - Ada tombol **Sign in to Cloudflare** untuk memasang semuanya otomatis; pakai itu kalau muncul.
+   - Kalau tidak, buka dashboard Cloudflare: **surfia.my.id → DNS → Records → Add record**, lalu masukkan setiap record persis seperti yang ditampilkan Resend. Record TXT dan MX tidak punya pilihan proxy, jadi biarkan apa adanya.
+4. Kembali ke Resend dan klik **Verify DNS Records**. Biasanya beberapa menit, paling lama 72 jam. Tunggu sampai statusnya **Verified**.
+5. Menu **API Keys → Create API Key**. Nama bebas (misalnya `surfia-worker`), permission **Sending access**, domain `surfia.my.id`. Salin key-nya (diawali `re_`); key ini hanya tampil sekali.
+
+#### c. Pasang key di Worker
+
+Dari folder `worker/`:
+
+```bash
+npx wrangler secret put RESEND_API_KEY
+```
+
+Tempel key-nya saat diminta, lalu tekan Enter. **Jangan** tulis key ini di file mana pun atau di chat. Secret langsung aktif tanpa deploy ulang.
+
+Pengirim dan host link diatur di `worker/wrangler.toml` (bukan rahasia):
+
+```toml
+EMAIL_FROM = "Surfia <noreply@surfia.my.id>"
+EMAIL_LINK_HOST = "api.surfia.my.id"
+```
+
+Ubah lalu `npm run deploy` kalau mau mengganti nama pengirim.
+
+Tampilan email-nya ada di `worker/src/verificationEmail.ts` (`verificationHtml` dan `verificationText`).
+
+**Template Firebase tidak perlu diubah sama sekali.** Email bawaan Firebase hanya dipakai sebagai cadangan.
+
+#### d. Aplikasi
+
+Aplikasi otomatis memakai host dari `surfia.apiUrl` di `local.properties` (langkah 4.1), yaitu `api.surfia.my.id`. Kalau link email memakai host lain, tambahkan di `local.properties`:
+
+```
+surfia.linkHost=surfia.my.id
+```
+
+Host itu juga harus mengarah ke Worker (tambahkan sebagai custom domain di langkah prasyarat). Saat ini `surfia.my.id` tanpa `api.` **belum punya record DNS**, jadi tetap pakai `api.surfia.my.id`.
+
+#### e. Cek di HP
+
+1. Install aplikasi (Run ▶). Android memeriksa `assetlinks.json` saat aplikasi dipasang.
+2. Cek hasilnya:
+   ```bash
+   adb shell pm get-app-links com.ayomancing.surfia
+   ```
+   Baris `api.surfia.my.id: verified` artinya sudah benar. Kalau tertulis `1024` atau `none`, cek ulang langkah a, lalu install ulang aplikasi.
+3. Untuk menguji sebelum domain siap, paksa izinkan di emulator (Android 12+):
+   ```bash
+   adb shell pm set-app-links --package com.ayomancing.surfia 2 api.surfia.my.id
+   ```
+4. Daftar akun baru di aplikasi. Email yang datang harus dari **Surfia &lt;noreply@surfia.my.id&gt;** dengan tombol biru *Verifikasi email*.
+   - Kalau yang datang masih dari `firebaseapp.com`, aplikasi sedang memakai cadangan. Lihat penyebabnya di `npx wrangler tail`: `Resend failed 403` berarti domain belum terverifikasi, `401` berarti key salah.
+
 ## 4. Hubungkan aplikasi Android
 
 ### 4.1 Isi alamat Worker
@@ -356,14 +449,14 @@ Kalau baris ini tidak diisi, aplikasi tetap jalan dengan dua keterbatasan:
 - Filter kata kunci dipakai, bukan Jev.
 - Tidak ada push notification ke orang tua.
 
-Login dan verifikasi email tetap berjalan, karena keduanya memakai Firebase langsung.
+Login dan verifikasi email tetap berjalan, karena keduanya memakai Firebase langsung. Bedanya, email verifikasi yang dikirim adalah email bawaan Firebase, bukan email Surfia dari `surfia.my.id`.
 
 ### 4.2 Sync dan jalankan
 
 1. Di Android Studio: **File → Sync Project with Gradle Files**. Langkah ini wajib setiap kali `google-services.json` atau `local.properties` berubah.
 2. Siapkan perangkat:
    - **HP sungguhan:** aktifkan *Developer options* dan *USB debugging*, lalu sambungkan lewat USB.
-   - **Emulator:** **Tools → Device Manager → + → Create Virtual Device**. Pilih misalnya *Pixel 8*, lalu pilih system image **API 35 atau lebih baru** dengan label **Google Play**. Emulator API 24 yang sudah ada tidak bisa dipakai, karena aplikasi butuh minimal API 29.
+   - **Emulator:** **Tools → Device Manager → + → Create Virtual Device**. Pilih misalnya *Pixel 8*, lalu pilih system image **API 35 atau lebih baru** dengan label **Google Play**. Emulator di bawah API 30 tidak bisa dipakai, karena aplikasi butuh minimal Android 11 (API 30).
 3. Pilih perangkatnya di toolbar atas, lalu klik **Run ▶**.
 
 ### 4.3 Pastikan aplikasi tidak di mode demo
@@ -384,7 +477,7 @@ Kalau email tidak muncul di tab Users, aplikasi masih di mode demo. Lihat [Masal
 >
 > Backend-nya (Worker, aturan Firestore) sudah siap untuk langkah-langkah itu.
 
-1. **Daftar dan verifikasi.** Daftar dengan email kalian. Firebase mengirim link verifikasi; periksa juga folder spam. Ketuk link-nya; halaman Firebase akan menampilkan bahwa email sudah terverifikasi. Kembali ke aplikasi. Aplikasi mengecek otomatis saat dibuka lagi; kalau belum pindah, ketuk **Saya sudah verifikasi**.
+1. **Daftar dan verifikasi.** Daftar dengan email kalian, lalu buka email verifikasinya di HP yang sama; periksa juga folder spam. Ketuk link-nya: aplikasi Surfia terbuka, menampilkan "Email berhasil diverifikasi", lalu lanjut ke *Pilih Pengguna*. Kalau link dibuka di komputer, halaman Firebase yang memverifikasi; aplikasi mengecek otomatis beberapa detik sekali dan lanjut sendiri.
 2. **HP orang tua.** Login, pilih *Orang Tua*, lalu izinkan notifikasi.
 3. **HP anak.** Login dengan akun yang sama, pilih *Anak*, lalu pilih nama anaknya. Satu HP juga bisa dipakai bergantian lewat *Pilih Pengguna*.
 4. **Uji pemblokiran.** Buka situs uji di browser Surfia. Konten negatif diblokir, dan orang tua menerima notifikasi.
@@ -423,8 +516,11 @@ Kalau email tidak muncul di tab Users, aplikasi masih di mode demo. Lihat [Masal
 | "Secret GOOGLE_SERVICE_ACCOUNT belum di-set" atau JSON tidak valid | Ulangi langkah 3.4. Pastikan isi file dikirim lewat input, bukan ditempel, supaya semua barisnya terbaca. |
 | *Generate new private key* tidak bisa diklik / ditolak | Akun Google dari organisasi (kampus/kantor) kadang melarang pembuatan kunci. Pakai akun Gmail pribadi untuk membuat project. |
 | `wrangler login` tidak membuka browser | Salin link yang tampil di terminal ke browser secara manual. |
-| Email verifikasi tidak sampai | Cek folder spam. Firebase membatasi jumlah email verifikasi; tunggu sebentar lalu ketuk *Kirim ulang*. |
-| Sudah ketuk link, tapi masih diminta verifikasi | Ketuk **Saya sudah verifikasi** sekali lagi, atau keluar lalu masuk lagi. |
+| Email verifikasi tidak sampai | Cek folder spam. Worker membatasi 1 email per menit (5 per jam) per akun, dan Resend gratis maksimal 100 email per hari; tunggu sebentar lalu ketuk *Kirim ulang*. Status pengiriman ada di dashboard Resend → **Emails**. |
+| Email datang dari `firebaseapp.com`, bukan `surfia.my.id` | Aplikasi memakai email cadangan Firebase. Penyebabnya `RESEND_API_KEY` belum dipasang, domain belum *Verified* di Resend, atau Worker belum di-deploy. Cek `npx wrangler tail` (langkah 3.8). |
+| Sudah ketuk link, tapi masih diminta verifikasi | Tunggu beberapa detik dengan layar Verifikasi Email terbuka (aplikasi mengecek otomatis), atau keluar lalu masuk lagi. |
+| Link verifikasi membuka browser, bukan aplikasi | App Links belum terverifikasi. Cek `adb shell pm get-app-links com.ayomancing.surfia`, pastikan sidik jari debug key kalian ada di `ANDROID_CERT_SHA256` (langkah 3.8a), deploy, lalu install ulang aplikasi. Beberapa aplikasi email membuka link di browser internalnya; tekan lama link-nya lalu pilih buka dengan Surfia. |
+| "Link verifikasi sudah dipakai atau kedaluwarsa" | Link hanya bisa dipakai sekali dan berlaku terbatas. Ketuk *Kirim ulang* di aplikasi dan pakai email terbaru. |
 | `PERMISSION_DENIED` di Firestore | Belum login, aturan dari `firestore.rules` belum di-*Publish*, atau data tidak sesuai skema. |
 | `FAILED_PRECONDITION: The query requires an index` | Index `visits (childId, createdAt)` belum dibuat atau masih *Building*. Pesan error-nya biasanya berisi link langsung untuk membuat index. |
 | Notifikasi tidak muncul di HP orang tua | Izin notifikasi ditolak, FCM API (V1) belum aktif (langkah 2.7), emulator tanpa Google Play, atau belum ada dokumen `families/{uid}/devices/{token}` dengan `role: "parent"`. |

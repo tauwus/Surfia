@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeText, parseImageRequest } from "../src/validate";
+import { normalizeText, parseDomainRequest, parseImageRequest } from "../src/validate";
 import { parseClassification } from "../src/jev";
 
 describe("validation and Jev parsing", () => {
@@ -18,5 +18,17 @@ describe("validation and Jev parsing", () => {
     const result = parseClassification({ answers: { kategori: { probabilities: { judi: 0.9, aman: 0.1 } } } });
     expect(result.category).toBe("judi");
     expect(result.probabilities.kekerasan).toBe(0);
+  });
+
+  it("accepts a host name and normalizes it", () => {
+    expect(parseDomainRequest({ domain: " WWW.Contoh-Situs.co.id. " })).toEqual({ domain: "contoh-situs.co.id" });
+    expect(parseDomainRequest({ domain: "slot88.xyz" })).toEqual({ domain: "slot88.xyz" });
+  });
+
+  it("rejects anything that is not a host name", () => {
+    for (const domain of ["", "localhost", "https://a.com", "a.com/x", "a b.com", "-a.com", "a..com", 42]) {
+      expect(() => parseDomainRequest({ domain })).toThrow();
+    }
+    expect(() => parseDomainRequest({ domain: "a".repeat(250) + ".com" })).toThrow();
   });
 });

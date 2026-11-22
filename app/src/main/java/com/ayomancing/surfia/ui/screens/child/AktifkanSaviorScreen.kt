@@ -1,5 +1,6 @@
 package com.ayomancing.surfia.ui.screens.child
 
+import com.ayomancing.surfia.ui.components.PrimaryButton
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
@@ -65,10 +66,22 @@ fun AktifkanSaviorScreen(onActivate: () -> Unit, modifier: Modifier = Modifier) 
  * Colors animate when [isActive] changes.
  */
 @Composable
-fun SaviorScreen(isActive: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+fun SaviorScreen(
+    isActive: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** Whether Surfia's accessibility service really runs on this device; false shows a warning. */
+    serviceRunning: Boolean = true,
+    onOpenAccessibility: () -> Unit = {},
+) {
+    // Switched on but nothing is checked: say so instead of a green "Aktif".
+    val notRunning = isActive && !serviceRunning
     val status = if (isActive) SurfiaTheme.colors.saviorOn else SurfiaTheme.colors.saviorOff
     val containerColor by animateColorAsState(status.container, label = "saviorContainer")
-    val dotColor by animateColorAsState(status.main, label = "saviorDot")
+    val dotColor by animateColorAsState(
+        if (notRunning) SurfiaTheme.colors.blocked.main else status.main,
+        label = "saviorDot",
+    )
     val buttonColor by animateColorAsState(
         if (isActive) SaviorButtonOn else SaviorButtonOff,
         label = "saviorButton",
@@ -111,7 +124,13 @@ fun SaviorScreen(isActive: Boolean, onToggle: () -> Unit, modifier: Modifier = M
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             StatusPill(
-                label = stringResource(if (isActive) R.string.savior_status_on else R.string.savior_status_off),
+                label = stringResource(
+                    when {
+                        notRunning -> R.string.savior_status_not_running
+                        isActive -> R.string.savior_status_on
+                        else -> R.string.savior_status_off
+                    },
+                ),
                 containerColor = containerColor,
                 dotColor = dotColor,
             )
@@ -140,7 +159,45 @@ fun SaviorScreen(isActive: Boolean, onToggle: () -> Unit, modifier: Modifier = M
                 ),
                 onClick = onToggle,
             )
+            if (notRunning) {
+                Spacer(Modifier.height(20.dp))
+                NotRunningCard(onOpenAccessibility)
+            }
         }
+    }
+}
+
+/** "Perlindungan belum berjalan" with a button to the accessibility settings. */
+@Composable
+private fun NotRunningCard(onOpenAccessibility: () -> Unit) {
+    val colors = SurfiaTheme.colors.blocked
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.container)
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(R.string.savior_not_running_title),
+            style = ArimoStyles.button,
+            color = colors.onContainer,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.savior_not_running_message),
+            style = ArimoStyles.label,
+            color = colors.onContainer,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(12.dp))
+        PrimaryButton(
+            text = stringResource(R.string.savior_open_accessibility),
+            onClick = onOpenAccessibility,
+            containerColor = colors.main,
+        )
     }
 }
 

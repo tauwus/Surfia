@@ -1,20 +1,27 @@
 import type { Classification } from "./config";
 import type { Env } from "./env";
+import { ACTION_PATH, ASSET_LINKS_PATH, assetLinks, forwardEmailAction } from "./emailLinks";
 import { ApiError, errorResponse, json } from "./errors";
 import { requireCaller } from "./firebaseAuth";
-import { classifyImageWithJev, classifyTextWithJev, JevError } from "./jev";
+import { classifyDomainWithJev, classifyImageWithJev, classifyTextWithJev, JevError } from "./jev";
 import { notifyIncident } from "./notify";
 import { RateLimiter } from "./throttle";
-import { parseImageRequest, parseTextRequest } from "./validate";
+import { parseDomainRequest, parseImageRequest, parseTextRequest } from "./validate";
+import { sendVerificationEmail } from "./verificationEmail";
 
 /*
- * Surfia API on Cloudflare Workers (free plan). Email verification is not here: it uses
- * Firebase Auth's own verification link (free on the Spark plan). Every endpoint needs a Firebase ID token
- * (`Authorization: Bearer <token>`); the uid always comes from that token.
+ * Surfia API on Cloudflare Workers (free plan). Firebase Auth makes and checks the email
+ * verification codes; this Worker sends Surfia's own email for them through Resend
+ * (verificationEmail.ts) and hosts the link (emailLinks.ts). The /v1 POST endpoints need a
+ * Firebase ID token (`Authorization: Bearer <token>`); the uid and email always come from it.
  *
  *   GET  /v1/health                      → { ok, classifier }    (no auth; for setup checks)
- *   POST /v1/classify/text               { text, url? }          → Classification
+ *   GET  /auth/action?mode&oobCode…      → 302 to Firebase's action page (no auth; email links)
+ *   GET  /.well-known/assetlinks.json    → Android App Links statement (no auth)
+ *   POST /v1/auth/send-verification      {}                      → { sent, alreadyVerified, email }
+ *   POST /v1/classify/text              { text, url? }          → Classification
  *   POST /v1/classify/image              { imageBase64, format, url? } → Classification
+ *   POST /v1/classify/domain             { domain }              → Classification (by name only)
  *   POST /v1/incidents/{id}/notify       {}                      → { sent, alreadyNotified }
  *
  * Errors: `{ error: { code, message, details } }` with codes from errors.ts.
@@ -38,8 +45,10 @@ export default {
 async function route(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url);
 
-  if (pathname === "/v1/health" && request.method === "GET") {
-    return json({ ok: true, classifier: Boolean(env.TYPESAFE_API_KEY) });
+  if (request.method === "GET") {
+    if (pathname === "/v1/health") return json({ ok: true, classifier: Boolean(env.TYPESAFE_API_KEY) });
+    if (pathname === ASSET_LINKS_PATH) return assetLinks(env);
+    if (pathname === ACTION_PATH) return forwardEmailAction(new URL(request.url), env);
   }
   if (request.method !== "POST") throw new ApiError("not-found", "Endpoint tidak ada.");
 
@@ -52,6 +61,13 @@ async function route(request: Request, env: Env): Promise<Response> {
       const input = parseTextRequest(body);
       return json(await classify(() => classifyTextWithJev(jevKey(env), input.text, input.url)));
     }
+    case "/v1/classify/domain": {
+      limit(caller.uid);
+      const input = parseDomainRequest(body);
+      return json(await classify(() => classifyDomainWithJev(jevKey(env), input.domain)));
+    }
+    case "/v1/auth/send-verification":
+      return json(await sendVerificationEmail(env, caller));
     case "/v1/classify/image": {
       limit(caller.uid);
       const input = parseImageRequest(body);

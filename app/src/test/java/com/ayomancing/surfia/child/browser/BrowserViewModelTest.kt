@@ -252,6 +252,19 @@ internal class FakeClassifier : ContentClassifier {
     /** Runs while a text verdict is "on its way", e.g. to move to another page meanwhile. */
     var beforeTextVerdict: () -> Unit = {}
 
+    /** The site-name verdict; null = the check failed. Safe by default, so text tests are unaffected. */
+    var domainVerdict: (String) -> Verdict? = { verdict(ContentCategory.Aman, 0.9f, blocked = false) }
+    val domainCalls = mutableListOf<String>()
+
+    /** Runs while a site-name verdict is "on its way" (suspends there when set). */
+    var domainGate: (suspend () -> Unit)? = null
+
+    override suspend fun classifyDomain(domain: String): Verdict? {
+        domainCalls += domain
+        domainGate?.invoke()
+        return domainVerdict(domain)
+    }
+
     override suspend fun classifyText(url: String?, text: String): Verdict {
         textCalls++
         beforeTextVerdict()
@@ -295,9 +308,10 @@ internal class FakeFamily : FamilyRepository {
     override suspend fun updateChild(child: Child): Result<Unit> = Result.success(Unit)
     override suspend fun setSaviorActive(childId: String, active: Boolean): Result<Unit> = Result.success(Unit)
     override fun rules(): Flow<List<BlockRule>> = flowOf(emptyList())
-    override suspend fun setRule(domain: String, blocked: Boolean, category: ContentCategory?, source: RuleSource): Result<Unit> =
+    override suspend fun setRule(domain: String, blocked: Boolean, category: ContentCategory?, source: RuleSource, path: String): Result<Unit> =
         Result.success(Unit)
-    override suspend fun deleteRule(domain: String): Result<Unit> = Result.success(Unit)
+    override suspend fun deleteRule(domain: String, path: String): Result<Unit> = Result.success(Unit)
+    override suspend fun reportProtection(childId: String, running: Boolean): Result<Unit> = Result.success(Unit)
     override fun incidents(): Flow<List<Incident>> = flowOf(emptyList())
     override fun incident(id: String): Flow<Incident?> = emptyFlow()
     override suspend fun decide(incidentId: String, decision: Decision): Result<Unit> = Result.success(Unit)

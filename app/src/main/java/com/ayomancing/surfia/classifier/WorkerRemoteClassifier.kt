@@ -3,7 +3,8 @@ package com.ayomancing.surfia.classifier
 import com.ayomancing.surfia.data.remote.SurfiaApi
 
 /**
- * [RemoteClassifier] backed by the Worker's `/v1/classify/text` and `/v1/classify/image`
+ * [RemoteClassifier] backed by the Worker's `/v1/classify/text`, `/v1/classify/image` and
+ * `/v1/classify/domain`
  * (Jev behind it). Any failure, including "Jev not enabled" (503), throws, and
  * [SurfiaContentClassifier] then falls back to the keyword filter.
  */
@@ -21,6 +22,9 @@ class WorkerRemoteClassifier(private val api: SurfiaApi) : RemoteClassifier {
                 if (url != null) put("url", url)
             },
         )
+
+    override suspend fun classifyDomain(domain: String): RemoteResult =
+        call("/v1/classify/domain", mapOf("domain" to domain))
 
     private suspend fun call(path: String, payload: Map<String, Any?>): RemoteResult =
         parseRemoteResult(SurfiaApi.toKotlin(api.post(path, payload)))

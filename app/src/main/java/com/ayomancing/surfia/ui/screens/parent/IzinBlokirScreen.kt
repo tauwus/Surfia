@@ -68,7 +68,12 @@ data class SiteRule(
     val domain: String,
     val category: String,
     val isBlocked: Boolean,
-)
+    /** "" for the whole site; otherwise the one page this rule covers. */
+    val path: String = "",
+) {
+    /** "contoh.com" or "contoh.com/halaman". */
+    val label: String get() = if (path.isEmpty() || path == "/") domain else domain + path
+}
 
 /** Filter tabs, in order: "Semua", "Diizinkan", "Diblokir". */
 const val IzinBlokirTabAll = 0
@@ -115,7 +120,7 @@ fun IzinBlokirScreen(
             }
             val q = query.trim()
             tabMatches && (q.isEmpty() ||
-                rule.domain.contains(q, ignoreCase = true) ||
+                rule.label.contains(q, ignoreCase = true) ||
                 rule.category.contains(q, ignoreCase = true))
         }
     }
@@ -403,14 +408,15 @@ private fun RuleRow(rule: SiteRule, shape: Shape, showDivider: Boolean, onToggle
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
-                    text = rule.domain,
+                    text = rule.label,
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                         fontWeight = FontWeight.Medium,
                     ),
                     color = colors.textStrong,
-                    maxLines = 1,
+                    // A page rule can be long ("situs.com/artikel/…"): two lines, then "…".
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(

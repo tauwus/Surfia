@@ -15,6 +15,10 @@ const SECURETOKEN_JWKS = createRemoteJWKSet(
 
 export interface Caller {
   uid: string;
+  /** From the token's claims (signed by Google), never from the request body. */
+  email?: string;
+  emailVerified: boolean;
+  name?: string;
 }
 
 export async function requireCaller(request: Request, env: Env): Promise<Caller> {
@@ -33,7 +37,12 @@ export async function requireCaller(request: Request, env: Env): Promise<Caller>
     if (!uid || (typeof authTime === "number" && authTime * 1000 > Date.now() + 60_000)) {
       throw new Error("bad sub or auth_time");
     }
-    return { uid };
+    return {
+      uid,
+      email: typeof payload.email === "string" ? payload.email : undefined,
+      emailVerified: payload.email_verified === true,
+      name: typeof payload.name === "string" && payload.name.trim() ? payload.name.trim().slice(0, 80) : undefined,
+    };
   } catch {
     throw new ApiError("unauthenticated", "Sesi tidak valid. Silakan masuk lagi.");
   }

@@ -10,6 +10,7 @@
     <string name="register_terms_link">Ketentuan Layanan &amp; Kebijakan Privasi</string>
     <string name="register_terms_suffix">Perlindungan Anak Surfia.</string>
     <string name="register_submit">Daftar Sekarang</string>
+    <string name="register_submitting">Membuat akun…</string>
     <string name="register_have_account">Sudah punya akun?</string>
     <string name="register_login">Masuk</string>
 </resources>

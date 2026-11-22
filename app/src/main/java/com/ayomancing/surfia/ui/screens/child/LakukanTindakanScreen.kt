@@ -77,6 +77,18 @@ private val Sparkles = listOf(
  * The free space above and below the buttons stretches with the screen height (Figma: 99dp and
  * 126dp on 917dp); on short screens the whole page scrolls.
  */
+/** What a decision on an incident covers (see `Incident.decisionTarget`). */
+enum class DecisionScope {
+    /** One web page: a rule for that page. */
+    Page,
+
+    /** A site judged by its name: a rule for the whole site. */
+    Site,
+
+    /** Content in an app: only recorded, no rule. */
+    App,
+}
+
 @Composable
 fun LakukanTindakanScreen(
     childName: String,
@@ -89,6 +101,8 @@ fun LakukanTindakanScreen(
     categoryLabel: String? = null,
     /** Screenshot taken on the child device when the content was blocked (Fungsi 2 evidence). */
     evidence: ImageBitmap? = null,
+    /** What the decision covers: the page, the whole site, or (content in an app) nothing. */
+    scope: DecisionScope = DecisionScope.Page,
 ) {
     BoxWithConstraints(
         modifier
@@ -114,17 +128,43 @@ fun LakukanTindakanScreen(
                 verticalArrangement = Arrangement.spacedBy(13.dp),
             ) {
                 ActionButton(
-                    text = stringResource(R.string.tindakan_block),
+                    text = stringResource(
+                        when (scope) {
+                            DecisionScope.Page -> R.string.tindakan_block
+                            DecisionScope.Site -> R.string.tindakan_block_site
+                            DecisionScope.App -> R.string.tindakan_block_app
+                        },
+                    ),
                     color = SurfiaTheme.colors.blocked.main,
                     onClick = onBlockAccess,
                 )
                 ActionButton(
-                    text = stringResource(R.string.tindakan_allow),
+                    text = stringResource(
+                        when (scope) {
+                            DecisionScope.Page -> R.string.tindakan_allow
+                            DecisionScope.Site -> R.string.tindakan_allow_site
+                            DecisionScope.App -> R.string.tindakan_allow_app
+                        },
+                    ),
                     color = SurfiaTheme.colors.saviorOn.main,
                     onClick = onAllowAccess,
                 )
             }
 
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(
+                    when (scope) {
+                        DecisionScope.Page -> R.string.tindakan_scope_page
+                        DecisionScope.Site -> R.string.tindakan_scope_site
+                        DecisionScope.App -> R.string.tindakan_scope_app
+                    },
+                ),
+                style = MaterialTheme.typography.labelMedium.copy(lineHeight = 16.sp),
+                color = SurfiaTheme.colors.textMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 300.dp),
+            )
             Spacer(Modifier.height(24.dp))
             Spacer(Modifier.weight(102f))
             Text(

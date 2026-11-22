@@ -3,6 +3,7 @@ package com.ayomancing.surfia.classifier
 import com.ayomancing.surfia.data.model.BlockRule
 import com.ayomancing.surfia.data.model.ContentCategory
 import com.ayomancing.surfia.data.model.domainMatches
+import com.ayomancing.surfia.data.model.pagePath
 import com.ayomancing.surfia.data.model.normalizeDomain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -14,10 +15,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Fungsi 1's decision engine: domain rules → cache → Jev ([remote]) → keyword fallback.
+ * [classifyDomain] judges a site by its name before its page is read.
  *
  * - [remote] null means demo mode: text is judged by [KeywordClassifier], images are always Aman.
  * - [rules] is the family's live rule list (whitelist + blacklist); the most specific matching
- *   domain wins, so a whitelisted `edu.example.com` beats a blacklisted `example.com`.
+ *   domain wins, so a whitelisted `edu.example.com` beats a blacklisted `example.com`. A page
+ *   rule (from a decision on an incident) beats any domain rule, but only on that exact page.
  * - A blacklist rule without a negative category (e.g. a site the parent added by hand) reports
  *   [ContentCategory.Pornografi], so a blocked Verdict always carries a negative category. Rules
  *   written from an incident keep the incident's category.
@@ -38,9 +41,10 @@ class SurfiaContentClassifier(
     override fun ruleVerdict(url: String): Verdict? {
         val domain = normalizeDomain(url)
         if (domain.isEmpty()) return null
+        val page = pagePath(url)
         val rule = rules.value
-            .filter { it.domain.isNotEmpty() && domainMatches(domain, it.domain) }
-            .maxByOrNull { it.domain.length }
+            .filter { it.domain.isNotEmpty() && domainMatches(domain, it.domain) && (it.path.isEmpty() || it.path == page) }
+            .maxWithOrNull(compareBy<BlockRule>({ it.path.isNotEmpty() }, { it.domain.length }))
             ?: return null
         return if (rule.blocked) {
             val category = rule.category?.takeIf { it.isNegative } ?: ContentCategory.Pornografi
@@ -84,6 +88,20 @@ class SurfiaContentClassifier(
         val result = callRemote { client.classifyImage(base64, ImageFormat.Jpeg, url) } ?: return safe()
         return verdictFrom(result.probabilities, VerdictSource.Jev, result)
             .also { cache.put(key, it, nowMillis()) }
+    }
+
+    override suspend fun classifyDomain(domain: String): Verdict? {
+        if (domain.isEmpty()) return null
+        DomainKeywords.match(domain)?.let { category ->
+            return Verdict(category, 1f, certain(category), blocked = true, source = VerdictSource.Keyword)
+        }
+        // Demo mode has no Jev: a name without keywords says nothing more.
+        val client = remote ?: return safe()
+
+        val key = VerdictCache.domainKey(domain)
+        cache.get(key, nowMillis())?.let { return it.copy(source = VerdictSource.Cache) }
+        val result = callRemote { client.classifyDomain(domain) } ?: return null
+        return verdictFrom(result.probabilities, VerdictSource.Jev, result).also { cache.put(key, it, nowMillis()) }
     }
 
     /**

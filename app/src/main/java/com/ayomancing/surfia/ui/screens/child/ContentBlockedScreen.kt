@@ -55,6 +55,25 @@ import com.ayomancing.surfia.R
 import com.ayomancing.surfia.ui.theme.ArimoStyles
 import com.ayomancing.surfia.ui.theme.SurfiaTheme
 
+/**
+ * Why something was blocked. The screen says only what really happened: a parent's rule
+ * is not reported anywhere, while a detection is saved as an incident the parent sees in
+ * Notifikasi (a push only when the parent's device is registered for one).
+ */
+enum class BlockReason {
+    /** A site the parent blocked (Izin & Blokir, or a decision on an earlier incident). */
+    ParentRule,
+
+    /** Surfia found negative content on this page; an incident went to the parent. */
+    DetectedPage,
+
+    /** The site's name alone marks it as negative (checked before its page is read). */
+    DetectedSite,
+
+    /** Surfia found negative content on screen in an app; an incident went to the parent. */
+    DetectedApp,
+}
+
 /** Figma's page color behind the waves (#FFF3F4); the theme has no token for it. */
 private val BlockedPageBackground = Color(0xFFFFF3F4)
 
@@ -63,13 +82,15 @@ private val BlockedPageBackground = Color(0xFFFFF3F4)
  * site. A light red page with two pink waves, the "Surfia" brand at the top, a red circle
  * with a white hand in a white ring, "KONTEN DIBLOKIR", the explanation and a "Tutup" pill.
  *
- * The design shows no URL or category, so the screen takes only the close callback.
+ * The design shows no URL or category. The explanation depends on [reason], so it never
+ * claims the parent was told when nothing was sent.
  * Content scrolls if the screen is too short.
  */
 @Composable
 fun ContentBlockedScreen(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    reason: BlockReason = BlockReason.DetectedPage,
 ) {
     val blocked = SurfiaTheme.colors.blocked
     // Figma puts the brand 38dp from the top of a frame without a status bar; on a device
@@ -114,7 +135,14 @@ fun ContentBlockedScreen(
 
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    text = stringResource(R.string.blocked_message),
+                    text = stringResource(
+                        when (reason) {
+                            BlockReason.ParentRule -> R.string.blocked_message_rule
+                            BlockReason.DetectedPage -> R.string.blocked_message_detected
+                            BlockReason.DetectedSite -> R.string.blocked_message_site
+                            BlockReason.DetectedApp -> R.string.blocked_message_app
+                        },
+                    ),
                     style = MaterialTheme.typography.bodyLarge.copy(
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Medium,

@@ -17,6 +17,9 @@ interface RemoteClassifier {
 
     /** [base64] is an image already resized so each side is 280..1568 px. */
     suspend fun classifyImage(base64: String, format: ImageFormat, url: String?): RemoteResult
+
+    /** Judges a website by its name alone ([domain] is normalized, e.g. "contoh.com"). */
+    suspend fun classifyDomain(domain: String): RemoteResult
 }
 
 /**

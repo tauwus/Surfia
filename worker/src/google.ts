@@ -60,7 +60,7 @@ function serviceAccount(env: Env): ServiceAccount {
   throw new ApiError("failed-precondition", "Secret GOOGLE_SERVICE_ACCOUNT belum di-set di Worker.");
 }
 
-async function googleFetch(env: Env, url: string, init: RequestInit = {}): Promise<Response> {
+export async function googleFetch(env: Env, url: string, init: RequestInit = {}): Promise<Response> {
   const token = await accessToken(env);
   const headers = new Headers(init.headers);
   headers.set("Authorization", `Bearer ${token}`);

@@ -8,6 +8,18 @@
 
     <!-- Nonaktifkan "Savior" (Figma 280:1304): protection on -->
     <string name="savior_status_on">Aktif</string>
+    <!-- Savior switched on, but Surfia's accessibility service is not running on this device. -->
+    <string name="savior_status_not_running">Belum berjalan</string>
+    <string name="savior_not_running_title">Perlindungan belum berjalan</string>
+    <string name="savior_not_running_message">Aksesibilitas Surfia mati di HP ini, jadi belum ada yang diperiksa. Nyalakan di Pengaturan → Aksesibilitas → Surfia.</string>
+    <string name="savior_open_accessibility">Buka Pengaturan Aksesibilitas</string>
+    <!-- Switching Savior off on a child's device -->
+    <string name="savior_password_title">Matikan Savior?</string>
+    <string name="savior_password_message">Hanya orang tua yang bisa mematikan perlindungan. Masukkan kata sandi akun orang tua.</string>
+    <string name="savior_password_label">Kata sandi orang tua</string>
+    <string name="savior_password_confirm">Matikan</string>
+    <string name="savior_password_checking">Memeriksa…</string>
+    <string name="savior_password_cancel">Batal</string>
     <string name="savior_title_deactivate">Nonaktifkan “Savior”</string>
     <string name="savior_subtitle_on">“Savior” aktif\nKlik untuk mematikan perlindungan</string>
     <string name="savior_power_deactivate">Matikan perlindungan</string>

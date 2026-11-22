@@ -27,15 +27,22 @@ class SurfiaApi(
     private val baseUrl: String,
     private val idToken: suspend () -> String?,
 ) {
-    /** POSTs [body] as JSON and returns the JSON object answer; throws [SurfiaApiException] on API errors. */
-    suspend fun post(path: String, body: Map<String, Any?> = emptyMap()): JsonObject {
+    /**
+     * POSTs [body] as JSON and returns the JSON object answer; throws [SurfiaApiException] on API
+     * errors. [readTimeoutMs] defaults to the classifier's budget; slower endpoints pass more.
+     */
+    suspend fun post(
+        path: String,
+        body: Map<String, Any?> = emptyMap(),
+        readTimeoutMs: Int = READ_TIMEOUT_MS,
+    ): JsonObject {
         val token = idToken() ?: throw SurfiaApiException("unauthenticated", "Masuk terlebih dahulu.")
         val payload = toJson(body).toString().toByteArray(Charsets.UTF_8)
         return withContext(Dispatchers.IO) {
             val connection = (URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
+                readTimeout = readTimeoutMs
                 doOutput = true
                 setRequestProperty("Authorization", "Bearer $token")
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")

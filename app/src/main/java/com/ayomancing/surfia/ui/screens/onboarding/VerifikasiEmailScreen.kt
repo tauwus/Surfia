@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,25 +36,24 @@ import androidx.compose.ui.unit.dp
 import com.ayomancing.surfia.R
 import com.ayomancing.surfia.ui.components.AuthBackground
 import com.ayomancing.surfia.ui.components.AuthCard
-import com.ayomancing.surfia.ui.components.PrimaryButton
 import com.ayomancing.surfia.ui.theme.ArimoStyles
 import com.ayomancing.surfia.ui.theme.SurfiaTheme
 
 /**
- * Verifikasi Email (not in Figma; built like Login). Firebase emails a verification link to
- * [email]; the user taps it, then "Saya sudah verifikasi" ([onCheck]). The host also checks on
- * its own when the user comes back to the app. Resend shows a countdown while
- * [resendInSeconds] > 0. [hint] is an optional extra line (demo mode explains itself there).
+ * Verifikasi Email (not in Figma; built like Login). A verification link goes to [email]; the
+ * user only has to tap it. There is no "I've verified" button: the caller checks on its own
+ * (the link opens the app, and it also checks every few seconds and on return to the app), and
+ * this screen shows that it is waiting. While [sending] the resend line shows a spinner; after
+ * a send it counts down [resendInSeconds]. [hint] is an optional extra line (demo mode).
  */
 @Composable
 fun VerifikasiEmailScreen(
     email: String,
-    onCheck: () -> Unit,
     resendInSeconds: Int,
     onResend: () -> Unit,
     onChangeAccount: () -> Unit,
     modifier: Modifier = Modifier,
-    busy: Boolean = false,
+    sending: Boolean = false,
     hint: String? = null,
 ) {
     AuthBackground(modifier) {
@@ -122,15 +123,12 @@ fun VerifikasiEmailScreen(
                         )
                     }
 
-                    Spacer(Modifier.height(28.dp))
-                    PrimaryButton(
-                        text = stringResource(if (busy) R.string.verify_checking else R.string.verify_check),
-                        onClick = onCheck,
-                        enabled = !busy,
-                    )
+                    Spacer(Modifier.height(24.dp))
+                    WaitingRow(Modifier.align(Alignment.CenterHorizontally))
 
                     Spacer(Modifier.height(24.dp))
                     ResendRow(
+                        sending = sending,
                         resendInSeconds = resendInSeconds,
                         onResend = onResend,
                         modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -151,10 +149,43 @@ fun VerifikasiEmailScreen(
     }
 }
 
-/** "Tidak menerima email? Kirim ulang", or the countdown "Kirim ulang dalam 0:42". */
+/** A small spinner with "Menunggu verifikasi…": the screen moves on by itself. */
 @Composable
-private fun ResendRow(resendInSeconds: Int, onResend: () -> Unit, modifier: Modifier = Modifier) {
-    if (resendInSeconds > 0) {
+private fun WaitingRow(modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .background(SurfiaTheme.colors.cardInCard, RoundedCornerShape(50))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(14.dp),
+            color = MaterialTheme.colorScheme.primary,
+            strokeWidth = 2.dp,
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = stringResource(R.string.verify_waiting),
+            style = ArimoStyles.label,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+/**
+ * "Tidak menerima email? Kirim ulang"; "Mengirim…" while [sending]; afterwards the countdown
+ * "Kirim ulang link dalam 0:42".
+ */
+@Composable
+private fun ResendRow(sending: Boolean, resendInSeconds: Int, onResend: () -> Unit, modifier: Modifier = Modifier) {
+    if (sending) {
+        Text(
+            text = stringResource(R.string.verify_sending),
+            style = ArimoStyles.label,
+            color = SurfiaTheme.colors.textMuted,
+            modifier = modifier,
+        )
+    } else if (resendInSeconds > 0) {
         val time = "%d:%02d".format(resendInSeconds / 60, resendInSeconds % 60)
         Text(
             text = stringResource(R.string.verify_resend_wait, time),
@@ -181,7 +212,6 @@ private fun VerifikasiEmailPreview() {
     SurfiaTheme {
         VerifikasiEmailScreen(
             email = "naruto@gmail.com",
-            onCheck = {},
             resendInSeconds = 42,
             onResend = {},
             onChangeAccount = {},
@@ -195,7 +225,6 @@ private fun VerifikasiEmailResendPreview() {
     SurfiaTheme {
         VerifikasiEmailScreen(
             email = "naruto@gmail.com",
-            onCheck = {},
             resendInSeconds = 0,
             onResend = {},
             onChangeAccount = {},

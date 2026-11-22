@@ -28,6 +28,7 @@ internal object Fs {
     const val FAMILIES = "families"
     const val CHILDREN = "children"
     const val RULES = "rules"
+    const val PATH = "path"
     const val INCIDENTS = "incidents"
     const val VISITS = "visits"
     const val DEVICES = "devices"
@@ -40,6 +41,8 @@ internal object Fs {
     const val BIRTH_DATE = "birthDate"
     const val GENDER = "gender"
     const val SAVIOR_ACTIVE = "saviorActive"
+    const val PROTECTION_ON = "protectionOn"
+    const val PROTECTION_SEEN_AT = "protectionSeenAt"
     const val DOMAIN = "domain"
     const val BLOCKED = "blocked"
     const val CATEGORY = "category"
@@ -53,6 +56,7 @@ internal object Fs {
     const val INCIDENT_SCREENSHOTS = "incidentScreenshots"
     const val JPEG = "jpeg"
     const val SOURCE_APP = "sourceApp"
+    const val SITE_WIDE = "siteWide"
     const val DECISION = "decision"
     const val DECIDED_AT = "decidedAt"
     const val TITLE = "title"
@@ -116,6 +120,8 @@ internal fun childFromMap(id: String, data: Map<String, Any?>): Child = Child(
     birthDate = parseBirthDate(data[Fs.BIRTH_DATE]),
     gender = Gender.fromId(data[Fs.GENDER] as? String),
     saviorActive = data.bool(Fs.SAVIOR_ACTIVE),
+    protectionOn = data.bool(Fs.PROTECTION_ON),
+    protectionSeenAt = instantFrom(data[Fs.PROTECTION_SEEN_AT]),
 )
 
 internal fun childToMap(name: String, birthDate: LocalDate?, gender: Gender, saviorActive: Boolean): Map<String, Any?> =
@@ -134,12 +140,20 @@ internal fun ruleFromMap(id: String, data: Map<String, Any?>): BlockRule = Block
     category = (data[Fs.CATEGORY] as? String)?.let { ContentCategory.fromId(it) },
     source = RuleSource.fromId(data[Fs.SOURCE] as? String),
     updatedAt = instantFrom(data[Fs.UPDATED_AT]) ?: Instant.EPOCH,
+    path = data.stringOrNull(Fs.PATH).orEmpty(),
 )
 
-/** [domain] must already be normalized (it is also the document id). */
-internal fun ruleToMap(domain: String, blocked: Boolean, category: ContentCategory?, source: RuleSource): Map<String, Any?> =
+/** [domain] must already be normalized; the document id is [com.ayomancing.surfia.data.model.ruleKey]. */
+internal fun ruleToMap(
+    domain: String,
+    blocked: Boolean,
+    category: ContentCategory?,
+    source: RuleSource,
+    path: String = "",
+): Map<String, Any?> =
     mapOf(
         Fs.DOMAIN to domain,
+        Fs.PATH to path,
         Fs.BLOCKED to blocked,
         Fs.CATEGORY to category?.id,
         Fs.SOURCE to source.id,
@@ -160,6 +174,7 @@ internal fun incidentFromMap(id: String, data: Map<String, Any?>): Incident = In
     sourceApp = data.stringOrNull(Fs.SOURCE_APP),
     createdAt = instantFrom(data[Fs.CREATED_AT]) ?: Instant.EPOCH,
     decision = Decision.fromId(data[Fs.DECISION] as? String),
+    siteWide = data[Fs.SITE_WIDE] == true,
 )
 
 /**
@@ -178,6 +193,7 @@ internal fun newIncidentToMap(incident: Incident): Map<String, Any?> = mapOf(
     Fs.SOURCE_APP to incident.sourceApp,
     Fs.DECISION to Decision.Pending.id,
     Fs.DECIDED_AT to null,
+    Fs.SITE_WIDE to incident.siteWide,
 )
 
 // ---- visits -----------------------------------------------------------------------------------

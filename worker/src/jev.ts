@@ -51,6 +51,15 @@ const IMAGE_INSTRUCTIONS =
   "Choose a negative category only when the image itself is pornographic, promotes gambling or " +
   "shows violence.";
 
+const DOMAIN_INSTRUCTIONS =
+  "`domain` is the address of a website a child in Indonesia is opening; its page has not been " +
+  "read yet. Judging only by the name, which category does the website most likely belong to? " +
+  "Choose a negative category only when the name itself clearly points to it: words or brands " +
+  "of pornography (porn, bokep, xxx, hentai, well-known porn sites), gambling (slot, togel, judi, " +
+  "casino, betting, well-known gambling sites) or gore. Everything else is aman, including " +
+  "well-known general sites (search, news, Wikipedia, social media, video, shopping, schools), " +
+  "names that only resemble such words (essex, judith) and names that give no hint.";
+
 export type JevErrorKind =
   | "timeout"
   | "network"
@@ -110,6 +119,16 @@ export async function classifyImageWithJev(
     questions: { kategori: choiceQuestion(IMAGE_INSTRUCTIONS) },
   };
   return parseClassification(await post(apiKey, body, true));
+}
+
+/** Judges a website by its normalized domain name alone, before its page is read. */
+export async function classifyDomainWithJev(apiKey: string, domain: string): Promise<Classification> {
+  const body = {
+    model: JEV_MODEL,
+    state: { domain },
+    questions: { kategori: choiceQuestion(DOMAIN_INSTRUCTIONS) },
+  };
+  return parseClassification(await post(apiKey, body, false));
 }
 
 function choiceQuestion(instructions: string) {

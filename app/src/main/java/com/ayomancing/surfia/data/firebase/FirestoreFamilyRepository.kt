@@ -11,6 +11,8 @@ import com.ayomancing.surfia.data.model.DeviceRole
 import com.ayomancing.surfia.data.model.Gender
 import com.ayomancing.surfia.data.model.Incident
 import com.ayomancing.surfia.data.model.RuleSource
+import com.ayomancing.surfia.data.model.decisionTarget
+import com.ayomancing.surfia.data.model.ruleKey
 import com.ayomancing.surfia.data.model.Visit
 import com.ayomancing.surfia.data.model.normalizeDomain
 import com.google.firebase.firestore.CollectionReference
@@ -90,6 +92,13 @@ class FirestoreFamilyRepository(
         Unit
     }
 
+    override suspend fun reportProtection(childId: String, running: Boolean): Result<Unit> = write { uid ->
+        children(uid).document(childId)
+            .update(mapOf(Fs.PROTECTION_ON to running, Fs.PROTECTION_SEEN_AT to FieldValue.serverTimestamp()))
+            .await()
+        Unit
+    }
+
     // ---- Rules ---------------------------------------------------------------------------------
 
     override fun rules(): Flow<List<BlockRule>> = listFlow(
@@ -97,15 +106,21 @@ class FirestoreFamilyRepository(
         mapper = { id, data -> ruleFromMap(id, data) },
     )
 
-    override suspend fun setRule(domain: String, blocked: Boolean, category: ContentCategory?, source: RuleSource): Result<Unit> =
+    override suspend fun setRule(
+        domain: String,
+        blocked: Boolean,
+        category: ContentCategory?,
+        source: RuleSource,
+        path: String,
+    ): Result<Unit> =
         write { uid ->
-            val key = requireDomain(domain)
-            rules(uid).document(key).set(ruleToMap(key, blocked, category, source) + updatedNow()).await()
+            val host = requireDomain(domain)
+            rules(uid).document(ruleKey(host, path)).set(ruleToMap(host, blocked, category, source, path) + updatedNow()).await()
             Unit
         }
 
-    override suspend fun deleteRule(domain: String): Result<Unit> = write { uid ->
-        rules(uid).document(requireDomain(domain)).delete().await()
+    override suspend fun deleteRule(domain: String, path: String): Result<Unit> = write { uid ->
+        rules(uid).document(ruleKey(requireDomain(domain), path)).delete().await()
         Unit
     }
 
@@ -164,15 +179,17 @@ class FirestoreFamilyRepository(
             incidentRef,
             mapOf(Fs.DECISION to decision.id, Fs.DECIDED_AT to FieldValue.serverTimestamp()),
         )
-        val domain = normalizeDomain(incident.domain.ifBlank { incident.url })
-        if (decision != Decision.Pending && domain.isNotEmpty()) {
+        val target = incident.decisionTarget()
+        if (decision != Decision.Pending && target != null) {
+            val (domain, path) = target
             val rule = ruleToMap(
                 domain = domain,
                 blocked = decision == Decision.Blocked,
                 category = incident.category,
                 source = RuleSource.Parent,
+                path = path,
             )
-            batch.set(rules(uid).document(domain), rule + updatedNow())
+            batch.set(rules(uid).document(ruleKey(domain, path)), rule + updatedNow())
         }
         batch.commit().await()
         Unit

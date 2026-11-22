@@ -8,7 +8,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -33,7 +32,7 @@ import com.ayomancing.surfia.R
 import com.ayomancing.surfia.ui.screens.onboarding.PermissionItem
 
 /** The rows of the Perizinan screen, in display order. */
-enum class SurfiaPermission { Accessibility, Notification, DeviceAdmin, MediaCapture }
+enum class SurfiaPermission { Accessibility, Notification, DeviceAdmin }
 
 /** What the Perizinan screen shows and does; built by [rememberSurfiaPermissions]. */
 class SurfiaPermissionsState internal constructor(
@@ -78,17 +77,16 @@ fun rememberSurfiaPermissions(): SurfiaPermissionsState {
     val activity = LocalActivity.current
 
     // Not saved: it is read again from the system on every resume.
-    var granted by remember { mutableStateOf(readGranted(context, mediaCapture = false)) }
-    var mediaCapture by rememberSaveable { mutableStateOf(false) }
+    var granted by remember { mutableStateOf(readGranted(context)) }
     val prefs = remember(context) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     var highlighted by rememberSaveable { mutableStateOf<Int?>(null) }
     var guide by rememberSaveable { mutableStateOf<AccessibilityGuide?>(null) }
 
     fun refresh() {
-        granted = readGranted(context, mediaCapture)
+        granted = readGranted(context)
     }
 
-    LifecycleResumeEffect(mediaCapture) {
+    LifecycleResumeEffect(Unit) {
         refresh()
         highlighted = null
         onPauseOrDispose { }
@@ -102,11 +100,6 @@ fun rememberSurfiaPermissions(): SurfiaPermissionsState {
     val adminLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         highlighted = null
         refresh()
-    }
-    val mediaLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        mediaCapture = result.resultCode == Activity.RESULT_OK
-        highlighted = null
-        granted = readGranted(context, mediaCapture)
     }
 
     val adminExplanation = stringResource(R.string.perizinan_device_admin_explanation)
@@ -149,14 +142,6 @@ fun rememberSurfiaPermissions(): SurfiaPermissionsState {
                             .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, adminExplanation),
                     )
                 }
-            SurfiaPermission.MediaCapture -> {
-                val manager = context.getSystemService(MediaProjectionManager::class.java)
-                if (manager == null) {
-                    highlighted = null
-                    return@click
-                }
-                mediaLauncher.launch(manager.createScreenCaptureIntent())
-            }
         }
     }
 
@@ -220,17 +205,15 @@ private val SurfiaPermission.titleRes: Int
         SurfiaPermission.Accessibility -> R.string.perizinan_accessibility
         SurfiaPermission.Notification -> R.string.perizinan_notification
         SurfiaPermission.DeviceAdmin -> R.string.perizinan_device_admin
-        SurfiaPermission.MediaCapture -> R.string.perizinan_media_capture
     }
 
-/** Granted flags in [SurfiaPermission] order. Media capture can't be queried, so it is passed in. */
-private fun readGranted(context: Context, mediaCapture: Boolean): List<Boolean> =
+/** Granted flags in [SurfiaPermission] order, read from the system. */
+private fun readGranted(context: Context): List<Boolean> =
     SurfiaPermission.entries.map {
         when (it) {
             SurfiaPermission.Accessibility -> isAccessibilityEnabled(context)
             SurfiaPermission.Notification -> areNotificationsAllowed(context)
             SurfiaPermission.DeviceAdmin -> isDeviceAdminActive(context)
-            SurfiaPermission.MediaCapture -> mediaCapture
         }
     }
 

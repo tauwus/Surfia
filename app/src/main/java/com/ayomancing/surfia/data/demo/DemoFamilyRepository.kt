@@ -11,6 +11,8 @@ import com.ayomancing.surfia.data.model.DeviceRole
 import com.ayomancing.surfia.data.model.Gender
 import com.ayomancing.surfia.data.model.Incident
 import com.ayomancing.surfia.data.model.RuleSource
+import com.ayomancing.surfia.data.model.decisionTarget
+import com.ayomancing.surfia.data.model.ruleKey
 import com.ayomancing.surfia.data.model.Visit
 import com.ayomancing.surfia.data.model.normalizeDomain
 import kotlinx.coroutines.flow.Flow
@@ -66,21 +68,34 @@ class DemoFamilyRepository(
         children.update { list -> list.map { if (it.id == childId) it.copy(saviorActive = active) else it } }
     }
 
+    override suspend fun reportProtection(childId: String, running: Boolean): Result<Unit> = write {
+        requireNotNull(children.value.find { it.id == childId }) { "Child $childId not found" }
+        children.update { list ->
+            list.map { if (it.id == childId) it.copy(protectionOn = running, protectionSeenAt = clock()) else it }
+        }
+    }
+
     // ---- Rules ---------------------------------------------------------------------------------
 
     override fun rules(): Flow<List<BlockRule>> = whenSignedIn(rules)
 
-    override suspend fun setRule(domain: String, blocked: Boolean, category: ContentCategory?, source: RuleSource): Result<Unit> =
-        write { putRule(requireDomain(domain), blocked, category, source) }
+    override suspend fun setRule(
+        domain: String,
+        blocked: Boolean,
+        category: ContentCategory?,
+        source: RuleSource,
+        path: String,
+    ): Result<Unit> =
+        write { putRule(requireDomain(domain), blocked, category, source, path) }
 
-    override suspend fun deleteRule(domain: String): Result<Unit> = write {
+    override suspend fun deleteRule(domain: String, path: String): Result<Unit> = write {
         val key = requireDomain(domain)
-        rules.update { list -> list.filterNot { it.domain == key } }
+        rules.update { list -> list.filterNot { it.key == ruleKey(key, path) } }
     }
 
-    private fun putRule(domain: String, blocked: Boolean, category: ContentCategory?, source: RuleSource) {
-        val rule = BlockRule(domain, blocked, category, source, clock())
-        rules.update { list -> listOf(rule) + list.filterNot { it.domain == domain } }
+    private fun putRule(domain: String, blocked: Boolean, category: ContentCategory?, source: RuleSource, path: String = "") {
+        val rule = BlockRule(domain, blocked, category, source, clock(), path)
+        rules.update { list -> listOf(rule) + list.filterNot { it.key == rule.key } }
     }
 
     // ---- Incidents -----------------------------------------------------------------------------
@@ -109,9 +124,9 @@ class DemoFamilyRepository(
     override suspend fun decide(incidentId: String, decision: Decision): Result<Unit> = write {
         val incident = requireNotNull(incidents.value.find { it.id == incidentId }) { "Incident $incidentId not found" }
         incidents.update { list -> list.map { if (it.id == incidentId) it.copy(decision = decision) else it } }
-        val domain = normalizeDomain(incident.domain.ifBlank { incident.url })
-        if (decision != Decision.Pending && domain.isNotEmpty()) {
-            putRule(domain, blocked = decision == Decision.Blocked, category = incident.category, source = RuleSource.Parent)
+        val target = incident.decisionTarget()
+        if (decision != Decision.Pending && target != null) {
+            putRule(target.first, blocked = decision == Decision.Blocked, category = incident.category, source = RuleSource.Parent, path = target.second)
         }
     }
 

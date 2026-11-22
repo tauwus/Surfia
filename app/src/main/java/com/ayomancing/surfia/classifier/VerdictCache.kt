@@ -6,7 +6,7 @@ import java.util.Locale
 
 /**
  * In-memory LRU of recent verdicts, so the same page text or image isn't sent to Jev again within
- * [ttlMillis]. Thread-safe. Keys come from [textKey] / [imageKey].
+ * [ttlMillis]. Thread-safe. Keys come from [textKey] / [imageKey] / [domainKey].
  */
 class VerdictCache(
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
@@ -55,6 +55,9 @@ class VerdictCache(
 
         /** Normalized domain + SHA-256 of the image bytes. */
         fun imageKey(url: String?, image: ByteArray): String = "i|${domainOf(url)}|${sha256(image)}"
+
+        /** A site judged by its name only. */
+        fun domainKey(domain: String): String = "d|${domain.lowercase(Locale.ROOT)}"
 
         private fun domainOf(url: String?): String = url?.let(::normalizeDomain).orEmpty()
 

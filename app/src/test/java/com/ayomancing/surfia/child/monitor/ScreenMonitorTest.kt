@@ -8,6 +8,8 @@ import com.ayomancing.surfia.data.model.ContentCategory
 import com.ayomancing.surfia.data.model.ContentKind
 import com.ayomancing.surfia.data.model.DeviceRole
 import com.ayomancing.surfia.data.model.Gender
+import com.ayomancing.surfia.ui.screens.child.BlockReason
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -45,6 +47,9 @@ class ScreenMonitorTest {
 
     private val pageText = "Berita olahraga hari ini: tim nasional menang tiga gol tanpa balas di kandang."
 
+    /** A fully loaded page: enough text to trust a safe answer at once. */
+    private val fullText = List(12) { pageText }.joinToString(" ")
+
     /** What the service does for one screen read. */
     private fun show(url: String, text: String = pageText, title: String = "Judul") {
         if (monitor.onUrl(CHROME, url)) monitor.onPageText(CHROME, url, title, text)
@@ -52,8 +57,8 @@ class ScreenMonitorTest {
 
     @Test
     fun `a safe page is classified once and logged as a visit`() {
-        show("https://kompas.com/bola")
-        show("https://kompas.com/bola")
+        show("https://kompas.com/bola", text = fullText)
+        show("https://kompas.com/bola", text = fullText)
 
         assertEquals(1, classifier.textCalls)
         assertTrue(blocks.isEmpty())
@@ -125,9 +130,9 @@ class ScreenMonitorTest {
 
     @Test
     fun `a safe page is checked again after the window`() {
-        show("https://forum.test/t/1")
+        show("https://forum.test/t/1", text = fullText)
         now += Duration.ofSeconds(61)
-        show("https://forum.test/t/1")
+        show("https://forum.test/t/1", text = fullText)
 
         assertEquals(2, classifier.textCalls)
     }
@@ -201,6 +206,132 @@ class ScreenMonitorTest {
         // Signed out: the family has no children.
         children.value = emptyList()
         assertNull(who.first())
+    }
+
+    // ---- A page read while it is still loading ---------------------------------------------------
+
+    @Test
+    fun `safe text read while loading is provisional and checked again once the page loaded`() {
+        show("https://kompas.com/bola")
+        assertEquals(1, classifier.textCalls)
+        assertTrue("not logged yet", family.visits.isEmpty())
+
+        show("https://kompas.com/bola", text = fullText)
+        assertEquals(2, classifier.textCalls)
+        assertEquals(1, family.visits.size)
+        show("https://kompas.com/bola", text = fullText)
+        assertEquals(2, classifier.textCalls)
+    }
+
+    @Test
+    fun `negative content that appears after loading is still blocked`() {
+        show("https://situs.test/video")
+        assertTrue(blocks.isEmpty())
+
+        classifier.textVerdict = verdict(ContentCategory.Pornografi, 0.9f, blocked = true)
+        show("https://situs.test/video", text = fullText)
+
+        assertEquals(listOf(BlockedContent("https://situs.test/video", ContentCategory.Pornografi, CHROME)), blocks)
+        assertEquals(1, family.incidents.size)
+        assertTrue("only the blocked visit", family.visits.single().blocked)
+    }
+
+    @Test
+    fun `text that barely grew is not sent again, and the page settles with one visit`() {
+        val url = "https://kompas.com/bola"
+        assertTrue(monitor.onUrl(CHROME, url))
+        assertTrue("read it again", monitor.onPageText(CHROME, url, "Judul", pageText))
+        assertTrue(monitor.onPageText(CHROME, url, "Judul", "$pageText Baca juga."))
+        assertEquals(1, classifier.textCalls)
+
+        now += Duration.ofSeconds(9)
+        assertFalse("settled", monitor.onPageText(CHROME, url, "Judul", "$pageText Baca juga."))
+        assertFalse(monitor.onUrl(CHROME, url))
+        assertEquals(1, classifier.textCalls)
+        assertEquals("kompas.com", family.visits.single().domain)
+    }
+
+    @Test
+    fun `leaving a page whose text was still being checked logs its visit`() {
+        show("https://kompas.com/bola")
+        show("https://kompas.com/lain", text = fullText)
+
+        assertEquals(listOf("https://kompas.com/bola", "https://kompas.com/lain"), family.visits.map { it.url }.sorted())
+    }
+
+    @Test
+    fun `a page that never shows enough text is not logged`() {
+        val url = "https://kosong.test/"
+        assertTrue(monitor.onUrl(CHROME, url))
+        assertTrue(monitor.onPageText(CHROME, url, "", "Memuat…"))
+        now += Duration.ofSeconds(9)
+        assertFalse(monitor.onPageText(CHROME, url, "", "Memuat…"))
+
+        assertEquals(0, classifier.textCalls)
+        assertTrue(family.visits.isEmpty())
+    }
+
+    // ---- The site's name ------------------------------------------------------------------------
+
+    @Test
+    fun `a negative site name blocks the whole site before its text, with one site-wide incident`() {
+        classifier.domainVerdict = { verdict(ContentCategory.Pornografi, 1f, blocked = true) }
+        show("https://dewasa.test/video/1")
+        show("https://dewasa.test/video/2")
+
+        assertEquals(0, classifier.textCalls)
+        assertEquals(listOf("dewasa.test"), classifier.domainCalls)
+        assertEquals(
+            listOf(
+                BlockedContent("https://dewasa.test/video/1", ContentCategory.Pornografi, CHROME, BlockReason.DetectedSite),
+                BlockedContent("https://dewasa.test/video/2", ContentCategory.Pornografi, CHROME, BlockReason.DetectedSite),
+            ),
+            blocks,
+        )
+        val incident = family.incidents.single().first
+        assertTrue(incident.siteWide)
+        assertEquals("dewasa.test", incident.domain)
+        assertEquals(ContentCategory.Pornografi, incident.category)
+        assertTrue(family.visits.single().blocked)
+    }
+
+    @Test
+    fun `a slow site check does not hold up the text check, and blocks when it answers`() {
+        val answer = CompletableDeferred<Unit>()
+        classifier.domainGate = { answer.await() }
+        classifier.domainVerdict = { verdict(ContentCategory.Judi, 0.8f, blocked = true) }
+
+        show("https://baru.test/")
+        assertEquals("text checked meanwhile", 1, classifier.textCalls)
+        assertTrue(blocks.isEmpty())
+
+        answer.complete(Unit)
+        assertEquals(listOf(BlockedContent("https://baru.test/", ContentCategory.Judi, CHROME, BlockReason.DetectedSite)), blocks)
+        assertTrue(family.incidents.single().first.siteWide)
+        assertTrue("the provisional safe text is dropped, not logged", family.visits.single().blocked)
+    }
+
+    @Test
+    fun `a failed site check falls back to the text and is retried later`() {
+        classifier.domainVerdict = { null }
+        show("https://putus.test/a")
+        show("https://putus.test/b")
+        assertEquals(listOf("putus.test"), classifier.domainCalls)
+        assertEquals(2, classifier.textCalls)
+
+        now += Duration.ofSeconds(31)
+        show("https://putus.test/c")
+        assertEquals(listOf("putus.test", "putus.test"), classifier.domainCalls)
+    }
+
+    @Test
+    fun `a whitelisted site skips the name check`() {
+        classifier.allowedDomains += "dewasa.test"
+        classifier.domainVerdict = { verdict(ContentCategory.Pornografi, 1f, blocked = true) }
+        show("https://dewasa.test/", text = fullText)
+
+        assertTrue(classifier.domainCalls.isEmpty())
+        assertTrue(blocks.isEmpty())
     }
 
     private companion object {

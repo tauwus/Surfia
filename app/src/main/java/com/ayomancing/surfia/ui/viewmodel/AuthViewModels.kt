@@ -1,6 +1,7 @@
 package com.ayomancing.surfia.ui.viewmodel
 
 import android.util.Patterns
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ayomancing.surfia.data.AuthRepository
@@ -12,7 +13,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** One-off messages for the user (shown as a toast by the navigation host). */
@@ -25,14 +25,27 @@ abstract class MessageViewModel : ViewModel() {
     }
 }
 
-class LoginViewModel(private val auth: AuthRepository) : MessageViewModel() {
-    private val _form = MutableStateFlow(LoginForm())
+/**
+ * Login form. The email and "ingat saya" survive rotation and process death through
+ * [SavedStateHandle]; the password is deliberately kept in memory only.
+ */
+class LoginViewModel(
+    private val auth: AuthRepository,
+    private val saved: SavedStateHandle = SavedStateHandle(),
+) : MessageViewModel() {
+    private val _form = MutableStateFlow(
+        LoginForm(email = saved[KEY_EMAIL] ?: "", rememberMe = saved[KEY_REMEMBER] ?: false),
+    )
     val form: StateFlow<LoginForm> = _form.asStateFlow()
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
-    fun onFormChange(form: LoginForm) = _form.update { form }
+    fun onFormChange(form: LoginForm) {
+        _form.value = form
+        saved[KEY_EMAIL] = form.email
+        saved[KEY_REMEMBER] = form.rememberMe
+    }
 
     /** Signs in; [onSuccess] gets whether the email is verified yet (if not, show Verifikasi Email). */
     fun login(onSuccess: (emailVerified: Boolean) -> Unit) {
@@ -53,27 +66,35 @@ class LoginViewModel(private val auth: AuthRepository) : MessageViewModel() {
         }
     }
 
-    fun forgotPassword() {
-        val email = _form.value.email.trim()
-        if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-            return say("Isi email Anda dulu, lalu ketuk \"Lupa kata sandi?\".")
-        }
-        viewModelScope.launch {
-            auth.sendPasswordReset(email)
-                .onSuccess { say("Tautan atur ulang kata sandi dikirim ke $email.") }
-                .onFailure { say(it.message ?: "Gagal mengirim email.") }
-        }
+    private companion object {
+        const val KEY_EMAIL = "login.email"
+        const val KEY_REMEMBER = "login.rememberMe"
     }
 }
 
-class RegisterViewModel(private val auth: AuthRepository) : MessageViewModel() {
-    private val _form = MutableStateFlow(RegisterForm())
+/** Register form. Name, email and the terms tick are saved like in [LoginViewModel]; passwords are not. */
+class RegisterViewModel(
+    private val auth: AuthRepository,
+    private val saved: SavedStateHandle = SavedStateHandle(),
+) : MessageViewModel() {
+    private val _form = MutableStateFlow(
+        RegisterForm(
+            fullName = saved[KEY_NAME] ?: "",
+            email = saved[KEY_EMAIL] ?: "",
+            acceptedTerms = saved[KEY_TERMS] ?: false,
+        ),
+    )
     val form: StateFlow<RegisterForm> = _form.asStateFlow()
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
-    fun onFormChange(form: RegisterForm) = _form.update { form }
+    fun onFormChange(form: RegisterForm) {
+        _form.value = form
+        saved[KEY_NAME] = form.fullName
+        saved[KEY_EMAIL] = form.email
+        saved[KEY_TERMS] = form.acceptedTerms
+    }
 
     fun register(onSuccess: () -> Unit) {
         val f = _form.value
@@ -90,6 +111,10 @@ class RegisterViewModel(private val auth: AuthRepository) : MessageViewModel() {
     }
 
     companion object {
+        private const val KEY_NAME = "register.name"
+        private const val KEY_EMAIL = "register.email"
+        private const val KEY_TERMS = "register.terms"
+
         /** The first problem with [f], or null when it can be submitted. */
         fun validate(f: RegisterForm): String? = when {
             f.fullName.isBlank() -> "Isi nama lengkap."

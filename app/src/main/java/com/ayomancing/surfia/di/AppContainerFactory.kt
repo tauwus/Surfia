@@ -15,6 +15,8 @@ import com.ayomancing.surfia.data.demo.DemoAuthRepository
 import com.ayomancing.surfia.data.demo.DemoFamilyRepository
 import com.ayomancing.surfia.data.firebase.FirebaseAuthRepository
 import com.ayomancing.surfia.data.firebase.FirestoreFamilyRepository
+import com.ayomancing.surfia.data.local.CachedFamilyRepository
+import com.ayomancing.surfia.data.local.SurfiaDatabase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -51,18 +53,28 @@ private class DefaultAppContainer(
     )
 }
 
+/** Lives as long as the process: the sync between the server and the local database. */
+private fun appScope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
 private fun firebaseContainer(context: Context): AppContainer {
     val firestore = FirebaseFirestore.getInstance()
     val firebaseAuth = FirebaseAuth.getInstance()
     // The Cloudflare Worker (free plan) is the backend. Without its URL the app still
-    // works: keyword filter instead of Jev, no push to the parent. Email verification is Firebase's own.
+    // works: keyword filter instead of Jev, no push to the parent, and Firebase's own verification email instead of Surfia's.
     val api = BuildConfig.SURFIA_API_URL.takeIf { it.isNotBlank() }?.let { url ->
         SurfiaApi(url) { firebaseAuth.currentUser?.getIdToken(false)?.await()?.token }
     }
-    val auth = FirebaseAuthRepository(firebaseAuth, firestore)
+    val auth = FirebaseAuthRepository(firebaseAuth, firestore, api)
+    // Screens and the child-side protection read Room; Firestore syncs into it.
+    val family = CachedFamilyRepository(
+        remote = FirestoreFamilyRepository(auth, firestore, api),
+        dao = SurfiaDatabase.onDisk(context).familyDao(),
+        auth = auth,
+        scope = appScope(),
+    )
     return DefaultAppContainer(
         auth = auth,
-        family = FirestoreFamilyRepository(auth, firestore, api),
+        family = family,
         session = SharedPrefsDeviceSession(context),
         remote = api?.let(::WorkerRemoteClassifier),
         isDemo = false,
@@ -71,9 +83,16 @@ private fun firebaseContainer(context: Context): AppContainer {
 
 private fun demoContainer(context: Context): AppContainer {
     val auth = DemoAuthRepository()
+    // Same path as the real app (reads through Room), but in memory: sample data isn't kept.
+    val family = CachedFamilyRepository(
+        remote = DemoFamilyRepository(auth),
+        dao = SurfiaDatabase.inMemory(context).familyDao(),
+        auth = auth,
+        scope = appScope(),
+    )
     return DefaultAppContainer(
         auth = auth,
-        family = DemoFamilyRepository(auth),
+        family = family,
         session = SharedPrefsDeviceSession(context),
         remote = null,
         isDemo = true,

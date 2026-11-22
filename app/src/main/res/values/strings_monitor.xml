@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Surfia's accessibility service (child/monitor), as listed in Settings → Accessibility. -->
-    <string name="monitor_service_summary">Memeriksa halaman web di browser dan memblokir konten negatif.</string>
+    <string name="monitor_service_summary">Memeriksa halaman web dan isi aplikasi, lalu memblokir konten negatif.</string>
     <!-- The disclosure: what is read, why, and where it goes. Shown by Settings on the service's
          page and by Surfia before Settings opens (AccessibilityGuideDialog). Keep both in step
          with what the service really does. -->
-    <string name="monitor_service_description">Surfia memakai layanan aksesibilitas untuk membaca alamat dan teks halaman web yang sedang terbuka di aplikasi browser pada perangkat ini.\n\nTeks halaman dikirim ke server Surfia untuk diperiksa apakah mengandung pornografi, perjudian atau kekerasan. Alamat halaman yang dibuka dicatat untuk laporan aktivitas orang tua. Jika halaman diblokir, alamat dan kategorinya dikirim ke akun orang tua.\n\nSurfia tidak membaca kata sandi, teks yang diketik, atau aplikasi selain browser. Layanan ini hanya bekerja saat Savior aktif dan bisa dimatikan kapan saja di Pengaturan.</string>
+    <string name="monitor_service_description">Surfia memakai layanan aksesibilitas untuk melindungi anak dari konten negatif di perangkat ini.\n\nDi aplikasi browser, Surfia membaca alamat dan teks halaman web yang sedang terbuka. Di aplikasi lain yang dibuka anak (misalnya media sosial), Surfia mengambil tangkapan layar setiap beberapa detik untuk memeriksa gambar dan videonya.\n\nTeks dan tangkapan layar dikirim ke server Surfia untuk diperiksa apakah mengandung pornografi, perjudian atau kekerasan. Jika konten diblokir, tangkapan layar dan kategorinya dikirim ke akun orang tua sebagai bukti.\n\nSurfia tidak membaca kata sandi atau teks yang diketik, tidak merekam suara, dan tidak menyembunyikan diri. Layanan ini hanya bekerja saat Savior aktif dan bisa dimatikan kapan saja di Pengaturan.</string>
 
-    <!-- Ongoing notification on the child device while pages are being checked. -->
+    <!-- Ongoing notification on the child device while content is being checked. -->
     <string name="monitor_notification_title">Savior aktif</string>
-    <string name="monitor_notification_text">Surfia memeriksa halaman web yang dibuka di browser perangkat ini.</string>
+    <string name="monitor_notification_text">Surfia sedang memeriksa halaman web dan aplikasi yang dibuka di perangkat ini.</string>
 </resources>

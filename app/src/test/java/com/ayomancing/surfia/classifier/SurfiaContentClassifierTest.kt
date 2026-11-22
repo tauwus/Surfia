@@ -23,6 +23,7 @@ class SurfiaContentClassifierTest {
     ) : RemoteClassifier {
         var textCalls = 0
         var imageCalls = 0
+        val domainCalls = mutableListOf<String>()
         var lastText: String? = null
         var lastImage: String? = null
 
@@ -35,6 +36,11 @@ class SurfiaContentClassifierTest {
         override suspend fun classifyImage(base64: String, format: ImageFormat, url: String?): RemoteResult {
             imageCalls++
             lastImage = base64
+            return answer()
+        }
+
+        override suspend fun classifyDomain(domain: String): RemoteResult {
+            domainCalls += domain
             return answer()
         }
 
@@ -297,5 +303,69 @@ class SurfiaContentClassifierTest {
             }
             return RemoteResult(category, p, probabilities)
         }
+    }
+
+    // ---- Site names -----------------------------------------------------------------------------
+
+    @Test
+    fun obviousSiteNamesAreBlockedWithoutAskingJev() = runTest {
+        val remote = FakeRemote()
+        val c = classifier(remote)
+        for ((domain, category) in listOf(
+            "pornhub.com" to ContentCategory.Pornografi,
+            "bestpornvideos.net" to ContentCategory.Pornografi,
+            "bokep-indo.xyz" to ContentCategory.Pornografi,
+            "m.xnxx.com" to ContentCategory.Pornografi,
+            "slotgacor88.net" to ContentCategory.Judi,
+            "togel-online.org" to ContentCategory.Judi,
+            "slot88resmi.com" to ContentCategory.Judi,
+        )) {
+            val verdict = c.classifyDomain(domain)
+            assertEquals(domain, category, verdict?.category)
+            assertTrue(domain, verdict!!.blocked)
+            assertEquals(VerdictSource.Keyword, verdict.source)
+        }
+        assertTrue(remote.domainCalls.isEmpty())
+    }
+
+    @Test
+    fun lookalikeNamesAreLeftToJev() = runTest {
+        val remote = FakeRemote()
+        val c = classifier(remote)
+        val names = listOf(
+            "essex.ac.uk", "sussex.ac.uk", "judith.com", "judika.id", "burunggacor.com",
+            "javascript.info", "wikipedia.org", "kompas.com", "kontrol.id", "slotcar.com",
+        )
+        for (domain in names) {
+            assertNull(domain, DomainKeywords.match(domain))
+            assertFalse(domain, c.classifyDomain(domain)!!.blocked)
+        }
+        assertEquals(names, remote.domainCalls)
+    }
+
+    @Test
+    fun jevJudgesOtherNamesOnceAndFailuresAreNotKept() = runTest {
+        val remote = FakeRemote(result = remoteResult(ContentCategory.Pornografi, 0.8f))
+        val c = classifier(remote)
+
+        val first = c.classifyDomain("situs-dewasa.example")!!
+        assertTrue(first.blocked)
+        assertEquals(VerdictSource.Jev, first.source)
+        assertEquals(VerdictSource.Cache, c.classifyDomain("situs-dewasa.example")!!.source)
+        assertEquals(1, remote.domainCalls.size)
+
+        remote.error = IOException("offline")
+        assertNull(c.classifyDomain("lain.example"))
+        remote.error = null
+        remote.result = remoteResult(ContentCategory.Aman, 0.9f)
+        assertFalse(c.classifyDomain("lain.example")!!.blocked)
+        assertEquals(listOf("situs-dewasa.example", "lain.example", "lain.example"), remote.domainCalls)
+    }
+
+    @Test
+    fun demoModeOnlyUsesTheKeywordList() = runTest {
+        val c = classifier(remote = null)
+        assertTrue(c.classifyDomain("xvideos.com")!!.blocked)
+        assertFalse(c.classifyDomain("contoh.com")!!.blocked)
     }
 }

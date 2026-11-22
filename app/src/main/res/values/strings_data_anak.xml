@@ -11,6 +11,12 @@
     <string name="data_anak_protection">Perlindungan Savior</string>
     <string name="data_anak_protection_on">Aktif</string>
     <string name="data_anak_protection_off">Tidak aktif</string>
+    <!-- Savior is on, but the child's device says Surfia's accessibility service is off. -->
+    <string name="data_anak_protection_service_off">Aksesibilitas mati</string>
+    <string name="data_anak_protection_service_off_hint">Tidak ada yang diperiksa. Nyalakan Aksesibilitas Surfia di HP anak.</string>
+    <!-- Savior is on, but the child's device hasn't reported for a while. -->
+    <string name="data_anak_protection_not_connected">Belum terhubung</string>
+    <string name="data_anak_protection_not_connected_hint">HP anak belum mengirim status. Pastikan HP menyala, tersambung internet, dan Surfia masih terpasang.</string>
     <string name="data_anak_open_report">Lihat Laporan Aktifitas</string>
     <!-- Two spaces after "+", as in Figma; quoted so they are kept. -->
     <string name="data_anak_add_child">"+  Tambah Anak"</string>

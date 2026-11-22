@@ -16,6 +16,10 @@ sealed interface Route : NavKey {
     @Serializable data object Perizinan : Route
     @Serializable data object Login : Route
     @Serializable data object Register : Route
+    /** Lupa Kata Sandi, with the email typed on Login (may be empty). */
+    @Serializable data class LupaKataSandi(val email: String = "") : Route
+    /** Atur Ulang Kata Sandi, opened by the link in a password-reset email. */
+    @Serializable data class AturUlangKataSandi(val oobCode: String) : Route
     @Serializable data object VerifikasiEmail : Route
     @Serializable data object PilihPengguna : Route
     @Serializable data object PilihAnak : Route
@@ -35,6 +39,21 @@ sealed interface Route : NavKey {
     @Serializable data class LaporanAktivitas(val childId: String) : Route
     @Serializable data object IzinBlokir : Route
 }
+
+/**
+ * Screens that only make sense with a signed-in account. When the account goes away (logout,
+ * a revoked session) while one of them is on the stack, the app returns to Login.
+ */
+val Route.requiresAccount: Boolean
+    get() = when (this) {
+        Route.Welcome, Route.Perizinan, Route.Login, Route.Register,
+        is Route.LupaKataSandi, is Route.AturUlangKataSandi -> false
+        else -> true
+    }
+
+/** The three bottom-bar tabs. */
+val Route.isTab: Boolean
+    get() = this == Route.Home || this == Route.DataAnak || this == Route.Profil
 
 /** The tab route behind each bottom-bar item. */
 val SurfiaTab.route: Route

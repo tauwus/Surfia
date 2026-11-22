@@ -1,5 +1,6 @@
 package com.ayomancing.surfia.ui.viewmodel
 
+import com.ayomancing.surfia.data.model.protectionStatus
 import com.ayomancing.surfia.data.model.BlockRule
 import com.ayomancing.surfia.data.model.Child
 import com.ayomancing.surfia.data.model.Decision
@@ -60,13 +61,14 @@ fun ageText(birthDate: LocalDate?, today: LocalDate): String {
     return if (age.years >= 1) "${age.years} tahun" else "${age.months.coerceAtLeast(0)} bulan"
 }
 
-fun Child.toProfile(today: LocalDate): ChildProfile = ChildProfile(
+fun Child.toProfile(today: LocalDate, now: Instant = Instant.now()): ChildProfile = ChildProfile(
     id = id,
     name = name,
     ageText = ageText(birthDate, today),
     gender = gender.label,
     birthDate = birthDate?.let(::formatLongDate) ?: "-",
     isProtected = saviorActive,
+    protection = protectionStatus(now),
 )
 
 fun Decision.toAccessDecision(): AccessDecision = when (this) {
@@ -85,10 +87,11 @@ fun Incident.toAccessRequest(zone: ZoneId, today: LocalDate): AccessRequest = Ac
 )
 
 fun BlockRule.toSiteRule(): SiteRule = SiteRule(
-    id = domain,
+    id = key,
     domain = domain,
     category = category?.label ?: "Lainnya",
     isBlocked = blocked,
+    path = path,
 )
 
 /** A visit row on Home; [blockedNow] reflects the current rules, so the lock icon follows them. */

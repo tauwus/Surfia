@@ -1,8 +1,11 @@
 package com.ayomancing.surfia.ui.viewmodel
 
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.ayomancing.surfia.data.AuthRepository
 import com.ayomancing.surfia.data.FamilyRepository
@@ -118,8 +121,25 @@ class LakukanTindakanViewModel(
     }
 }
 
-/** Izin & Blokir: whitelist + blacklist of the whole family. */
-class IzinBlokirViewModel(private val family: FamilyRepository) : MessageViewModel() {
+/**
+ * Izin & Blokir: whitelist + blacklist of the whole family. The search text and the chosen
+ * filter tab are kept in [SavedStateHandle] (rotation, process death).
+ */
+class IzinBlokirViewModel(
+    private val family: FamilyRepository,
+    private val saved: SavedStateHandle = SavedStateHandle(),
+) : MessageViewModel() {
+    val query: StateFlow<String> = saved.getStateFlow(KEY_QUERY, "")
+    val tabIndex: StateFlow<Int> = saved.getStateFlow(KEY_TAB, 0)
+
+    fun onQueryChange(value: String) {
+        saved[KEY_QUERY] = value
+    }
+
+    fun selectTab(index: Int) {
+        saved[KEY_TAB] = index
+    }
+
     val rules: StateFlow<List<SiteRule>> = family.rules()
         .map { rules -> rules.map { it.toSiteRule() } }
         .stateIn(viewModelScope, WhileSubscribed, emptyList())
@@ -129,7 +149,7 @@ class IzinBlokirViewModel(private val family: FamilyRepository) : MessageViewMod
     fun toggle(rule: SiteRule) {
         viewModelScope.launch {
             val category = ContentCategory.entries.firstOrNull { it.label == rule.category }
-            family.setRule(rule.domain, !rule.isBlocked, category, RuleSource.Parent)
+            family.setRule(rule.domain, !rule.isBlocked, category, RuleSource.Parent, path = rule.path)
                 .onFailure { say(it.message ?: "Gagal mengubah aturan.") }
         }
     }
@@ -142,6 +162,11 @@ class IzinBlokirViewModel(private val family: FamilyRepository) : MessageViewMod
                 .onSuccess { onDone() }
                 .onFailure { say(it.message ?: "Gagal menambah website.") }
         }
+    }
+
+    private companion object {
+        const val KEY_QUERY = "izinBlokir.query"
+        const val KEY_TAB = "izinBlokir.tab"
     }
 }
 
@@ -165,14 +190,48 @@ class ProfilViewModel(
         }
     }
 
-    fun logout() = auth.logout()
+    /** "Ubah kata sandi": emails the reset link to the account's own address. */
+    fun sendPasswordReset() {
+        val email = state.value.account?.email?.takeIf { it.isNotBlank() } ?: return say("Email akun tidak ditemukan.")
+        viewModelScope.launch {
+            auth.sendPasswordReset(email)
+                .onSuccess { say("Tautan ubah kata sandi dikirim ke $email.") }
+                .onFailure { say(it.message ?: "Gagal mengirim email.") }
+        }
+    }
 }
 
 /** Savior screen of one child's device. */
 class SaviorViewModel(
     private val family: FamilyRepository,
     private val childId: String,
+    private val auth: AuthRepository? = null,
 ) : MessageViewModel() {
+    private val _busy = MutableStateFlow(false)
+
+    /** Checking the parent's password before switching Savior off. */
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    /**
+     * Switching off needs the parent's password: the child uses this device, which is signed
+     * in with the parent's account. Switching on needs nothing.
+     */
+    fun turnOff(password: String, onDone: () -> Unit) {
+        val auth = auth ?: return setActive(false)
+        if (_busy.value) return
+        viewModelScope.launch {
+            _busy.value = true
+            auth.confirmPassword(password)
+                .onSuccess {
+                    family.setSaviorActive(childId, false)
+                        .onSuccess { onDone() }
+                        .onFailure { say(it.message ?: "Gagal mengubah Savior.") }
+                }
+                .onFailure { say(it.message ?: "Kata sandi orang tua salah.") }
+            _busy.value = false
+        }
+    }
+
     private val childFlow = family.children().map { list -> list.firstOrNull { it.id == childId } }
 
     val child: StateFlow<Child?> = childFlow.stateIn(viewModelScope, WhileSubscribed, null)

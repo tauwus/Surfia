@@ -62,6 +62,9 @@ data class LoginForm(
  *
  * The card is centered vertically (Figma: 525dp card at y = 196 on a 917dp frame) and the
  * whole form scrolls when the keyboard or a short screen leaves too little room.
+ *
+ * Stateless: while [busy] (signing in) the button shows a spinner and the form is locked.
+ * "Lupa kata sandi?" opens its own screen ([onForgotPassword]).
  */
 @Composable
 fun LoginScreen(
@@ -71,6 +74,7 @@ fun LoginScreen(
     onForgotPassword: () -> Unit,
     onRegister: () -> Unit,
     modifier: Modifier = Modifier,
+    busy: Boolean = false,
 ) {
     AuthBackground(modifier) {
         BoxWithConstraints(
@@ -93,6 +97,7 @@ fun LoginScreen(
                     onLogin = onLogin,
                     onForgotPassword = onForgotPassword,
                     onRegister = onRegister,
+                    busy = busy,
                 )
             }
         }
@@ -106,6 +111,7 @@ private fun LoginCard(
     onLogin: () -> Unit,
     onForgotPassword: () -> Unit,
     onRegister: () -> Unit,
+    busy: Boolean,
 ) {
     AuthCard(
         contentPadding = PaddingValues(start = 19.dp, end = 19.dp, top = 45.dp, bottom = 40.dp),
@@ -139,6 +145,7 @@ private fun LoginCard(
             onValueChange = { onFormChange(form.copy(email = it)) },
             label = stringResource(R.string.login_email_label),
             labelStyle = ArimoStyles.caption,
+            enabled = !busy,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Email,
                 imeAction = ImeAction.Next,
@@ -152,6 +159,7 @@ private fun LoginCard(
             label = stringResource(R.string.login_password_label),
             labelStyle = ArimoStyles.caption,
             isPassword = true,
+            enabled = !busy,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Password,
                 imeAction = ImeAction.Done,
@@ -174,18 +182,25 @@ private fun LoginCard(
                 text = stringResource(R.string.login_forgot_password),
                 style = ArimoStyles.caption,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.clickable(role = Role.Button, onClick = onForgotPassword),
+                modifier = Modifier
+                    .clickable(enabled = !busy, role = Role.Button, onClick = onForgotPassword)
+                    .padding(vertical = 4.dp),
             )
         }
 
         Spacer(Modifier.height(30.dp))
-        PrimaryButton(text = stringResource(R.string.login_submit), onClick = onLogin)
+        PrimaryButton(
+            text = stringResource(R.string.login_submit),
+            onClick = onLogin,
+            loading = busy,
+            loadingText = stringResource(R.string.login_submitting),
+        )
 
         Spacer(Modifier.height(30.dp))
         AuthFooterLink(
             prompt = stringResource(R.string.login_footer_prompt),
             action = stringResource(R.string.login_footer_action),
-            onClick = onRegister,
+            onClick = { if (!busy) onRegister() },
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
     }
@@ -220,6 +235,21 @@ private fun LoginScreenPreview() {
             onLogin = {},
             onForgotPassword = {},
             onRegister = {},
+        )
+    }
+}
+
+@Preview(name = "Login - sedang masuk", widthDp = 412, heightDp = 917)
+@Composable
+private fun LoginScreenBusyPreview() {
+    SurfiaTheme {
+        LoginScreen(
+            form = PreviewForm,
+            onFormChange = {},
+            onLogin = {},
+            onForgotPassword = {},
+            onRegister = {},
+            busy = true,
         )
     }
 }

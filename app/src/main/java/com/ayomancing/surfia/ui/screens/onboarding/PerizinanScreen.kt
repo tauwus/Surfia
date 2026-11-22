@@ -187,7 +187,6 @@ private fun samplePermissions(accessibilityGranted: Boolean) = listOf(
     PermissionItem(stringResource(R.string.perizinan_accessibility), accessibilityGranted),
     PermissionItem(stringResource(R.string.perizinan_notification), true),
     PermissionItem(stringResource(R.string.perizinan_device_admin), true),
-    PermissionItem(stringResource(R.string.perizinan_media_capture), true),
 )
 
 @Preview(name = "Perizinan (280:1350)", widthDp = 412, heightDp = 917)

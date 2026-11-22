@@ -1,8 +1,13 @@
 package com.ayomancing.surfia.data.firebase
 
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.EmailAuthProvider
 import android.util.Log
 import com.ayomancing.surfia.data.AuthRepository
 import com.ayomancing.surfia.data.model.ParentAccount
+import com.ayomancing.surfia.data.remote.SurfiaApi
+import com.ayomancing.surfia.data.remote.SurfiaApiException
+import com.ayomancing.surfia.data.remote.string
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.UserProfileChangeRequest
@@ -17,7 +22,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -33,6 +41,8 @@ import kotlinx.coroutines.tasks.await
 class FirebaseAuthRepository(
     private val auth: FirebaseAuth,
     private val firestore: FirebaseFirestore,
+    /** The Surfia Worker, which sends the verification email; null without `surfia.apiUrl`. */
+    private val api: SurfiaApi? = null,
 ) : AuthRepository {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -113,7 +123,27 @@ class FirebaseAuthRepository(
     override suspend fun sendPasswordReset(email: String): Result<Unit> {
         val cleanEmail = email.trim()
         if (cleanEmail.isEmpty()) return failure(AuthMessages.INVALID_EMAIL)
+        // Firebase's own template, in Indonesian; its link goes to Surfia's action URL (App Links).
+        auth.setLanguageCode("id")
         return authCall { auth.sendPasswordResetEmail(cleanEmail).await(); Unit }
+    }
+
+    override suspend fun verifyPasswordResetCode(oobCode: String): Result<String> =
+        resetCall { auth.verifyPasswordResetCode(oobCode).await() }
+
+    override suspend fun confirmPasswordReset(oobCode: String, newPassword: String): Result<Unit> {
+        if (newPassword.length < MIN_PASSWORD) return failure(AuthMessages.WEAK_PASSWORD)
+        return resetCall { auth.confirmPasswordReset(oobCode, newPassword).await(); Unit }
+    }
+
+    /** Like [authCall], but a used or expired code reads as a reset link, not a verification link. */
+    private suspend fun <T> resetCall(block: suspend () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Password reset failed", e)
+        Result.failure(Exception(authErrorMessage(e, invalidLink = AuthMessages.INVALID_RESET_LINK), e))
     }
 
     override suspend fun updateProfile(name: String, phone: String): Result<Unit> {
@@ -126,6 +156,22 @@ class FirebaseAuthRepository(
                 .await()
             user.updateProfile(UserProfileChangeRequest.Builder().setDisplayName(cleanName).build()).await()
             Unit
+        }
+    }
+
+    override suspend fun confirmPassword(password: String): Result<Unit> {
+        val user = auth.currentUser ?: return failure(AuthMessages.NOT_SIGNED_IN)
+        val email = user.email ?: return failure(AuthMessages.NOT_SIGNED_IN)
+        if (password.isEmpty()) return failure(AuthMessages.MISSING_PASSWORD)
+        return try {
+            user.reauthenticate(EmailAuthProvider.getCredential(email, password)).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseAuthInvalidCredentialsException) {
+            Result.failure(Exception(AuthMessages.WRONG_PASSWORD, e))
+        } catch (e: Exception) {
+            Result.failure(Exception(authErrorMessage(e), e))
         }
     }
 
@@ -146,14 +192,61 @@ class FirebaseAuthRepository(
         }
     }
 
+    override fun isEmailVerifiedCached(): Boolean = auth.currentUser?.isEmailVerified == true
+
+    /**
+     * Surfia's own email through the Worker (Resend, from surfia.my.id, link opening the app).
+     * Falls back to Firebase's own email when there is no Worker URL or the Worker says so
+     * (no Resend key, domain not verified, network trouble).
+     */
     override suspend fun sendEmailVerification(): Result<String> {
         val user = auth.currentUser ?: return failure(AuthMessages.NOT_SIGNED_IN)
-        // Emails in Indonesian (Firebase's own template, in the language set here).
+        if (api != null) {
+            try {
+                val answer = api.post(SEND_VERIFICATION_PATH, readTimeoutMs = SEND_VERIFICATION_TIMEOUT_MS)
+                return Result.success(answer.string("email") ?: user.email.orEmpty())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SurfiaApiException) {
+                if (!shouldFallBack(e)) return Result.failure(Exception(e.message ?: AuthMessages.GENERIC, e))
+                Log.i(TAG, "Surfia email unavailable (${e.code}); using Firebase's own email")
+            }
+        }
+        // Firebase's own template, in Indonesian.
         auth.setLanguageCode("id")
         return authCall {
             user.sendEmailVerification().await()
             user.email.orEmpty()
         }
+    }
+
+    private fun shouldFallBack(e: SurfiaApiException): Boolean =
+        e.details["fallback"] == true || e.code in FALLBACK_CODES
+
+    private val _emailVerifiedByLink = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    override val emailVerifiedByLink: SharedFlow<Unit> = _emailVerifiedByLink.asSharedFlow()
+
+    override suspend fun applyEmailVerification(oobCode: String): Result<Unit> {
+        val result = try {
+            auth.applyActionCode(oobCode).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A link tapped twice fails here although the address is verified; that is fine.
+            if (isEmailVerified()) {
+                Result.success(Unit)
+            } else {
+                Log.w(TAG, "Could not apply the verification code", e)
+                Result.failure(Exception(authErrorMessage(e), e))
+            }
+        }
+        if (result.isSuccess) {
+            // Refresh the cached user so isEmailVerified is true right away.
+            runCatching { auth.currentUser?.reload()?.await() }
+            _emailVerifiedByLink.tryEmit(Unit)
+        }
+        return result
     }
 
     private suspend fun <T> authCall(block: suspend () -> T): Result<T> = try {
@@ -169,5 +262,15 @@ class FirebaseAuthRepository(
 
     private companion object {
         const val TAG = "FirebaseAuthRepo"
+
+        /** Firebase Auth's own minimum; checked here so the message is ours. */
+        const val MIN_PASSWORD = 6
+        const val SEND_VERIFICATION_PATH = "/v1/auth/send-verification"
+
+        /** Firebase's code plus Resend's send: slower than a classification. */
+        const val SEND_VERIFICATION_TIMEOUT_MS = 15_000
+
+        /** Worker trouble, not the user's: Firebase's own email still works then. */
+        val FALLBACK_CODES = setOf("unavailable", "internal", "deadline-exceeded", "not-found")
     }
 }

@@ -2,6 +2,7 @@ package com.ayomancing.surfia.data.firebase
 
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
+import com.google.firebase.auth.FirebaseAuthActionCodeException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
@@ -25,10 +26,15 @@ object AuthMessages {
     const val TOO_MANY_REQUESTS = "Terlalu banyak percobaan. Coba lagi beberapa saat lagi."
     const val NOT_SIGNED_IN = "Anda belum masuk ke akun."
     const val GENERIC = "Terjadi kesalahan. Silakan coba lagi."
+    const val INVALID_LINK = "Link verifikasi sudah dipakai atau kedaluwarsa. Kirim ulang link dari aplikasi."
+    const val WRONG_PASSWORD = "Kata sandi orang tua salah."
+    const val MISSING_PASSWORD = "Masukkan kata sandi orang tua."
+    const val INVALID_RESET_LINK = "Link atur ulang kata sandi sudah dipakai atau kedaluwarsa. Minta link baru."
 }
 
 /** Maps a FirebaseAuth failure to a clear Indonesian message. */
-internal fun authErrorMessage(error: Throwable): String = when (error) {
+internal fun authErrorMessage(error: Throwable, invalidLink: String = AuthMessages.INVALID_LINK): String = when (error) {
+    is FirebaseAuthActionCodeException -> invalidLink
     // Weak password is a subclass of invalid credentials, so it must come first.
     is FirebaseAuthWeakPasswordException -> AuthMessages.WEAK_PASSWORD
     is FirebaseAuthUserCollisionException -> AuthMessages.EMAIL_IN_USE

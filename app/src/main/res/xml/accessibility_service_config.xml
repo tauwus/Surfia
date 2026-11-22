@@ -2,13 +2,17 @@
 <!--
     Surfia's accessibility service (child/monitor/SurfiaAccessibilityService.kt).
 
-    It only asks for what content checking needs:
-    - window events (a page opened or its content changed), never typed text or key events;
-    - reading window content, with view ids so the browser's address bar can be found.
-    No gestures, no screenshots, no key filtering.
+    It asks for what content checking needs, and no more:
+    - window events (an app or page opened or its content changed), never typed text or key events;
+    - reading window content, with view ids so a browser's address bar can be found;
+    - taking screenshots (canTakeScreenshot), to check images and video in apps that are not
+      browsers. One frame every few seconds while such an app is in front; see ScreenCapture.
+    No gestures, no key filtering, no audio.
 
-    Which apps it listens to is set in code from BrowserApps (browsers only), so the list has one
-    source. isAccessibilityTool is false: this is a parental-control service, not an assistive tool.
+    The service listens to every app (packageNames is set to null in code): browsers for page text,
+    other apps for screenshots. The home launcher, system UI and the keyboard are skipped in code
+    (MonitoredApps). isAccessibilityTool is false: this is a parental-control service, not an
+    assistive tool.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
@@ -16,6 +20,7 @@
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagDefault|flagReportViewIds"
     android:canRetrieveWindowContent="true"
+    android:canTakeScreenshot="true"
     android:description="@string/monitor_service_description"
     android:isAccessibilityTool="false"
     android:notificationTimeout="200"

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -66,8 +67,9 @@ data class RegisterForm(
  * vertically centred on the light-blue auth background, with the four fields, the terms
  * checkbox, "Daftar Sekarang" and the "Sudah punya akun? Masuk" link.
  *
- * Stateless: the caller owns [form] and validates it in [onRegister]. The card scrolls when
- * the keyboard or a short screen leaves too little room.
+ * Stateless: the caller owns [form] and validates it in [onRegister]; while [busy] the button
+ * shows a spinner and the form is locked. The card scrolls when the keyboard or a short screen
+ * leaves too little room.
  */
 @Composable
 fun RegisterScreen(
@@ -77,6 +79,7 @@ fun RegisterScreen(
     onLogin: () -> Unit,
     onTermsClick: () -> Unit,
     modifier: Modifier = Modifier,
+    busy: Boolean = false,
 ) {
     AuthBackground(modifier) {
         BoxWithConstraints(
@@ -98,6 +101,7 @@ fun RegisterScreen(
                     onRegister = onRegister,
                     onLogin = onLogin,
                     onTermsClick = onTermsClick,
+                    busy = busy,
                 )
             }
         }
@@ -111,6 +115,7 @@ private fun RegisterCard(
     onRegister: () -> Unit,
     onLogin: () -> Unit,
     onTermsClick: () -> Unit,
+    busy: Boolean,
 ) {
     // Figma: 358×590 card, 40dp top/bottom and 19dp side padding (AuthCard's defaults).
     AuthCard(contentPadding = PaddingValues(horizontal = 19.dp, vertical = 40.dp)) {
@@ -126,6 +131,7 @@ private fun RegisterCard(
             value = form.fullName,
             onValueChange = { onFormChange(form.copy(fullName = it)) },
             label = stringResource(R.string.register_full_name),
+            enabled = !busy,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Words,
                 keyboardType = KeyboardType.Text,
@@ -137,6 +143,7 @@ private fun RegisterCard(
             value = form.email,
             onValueChange = { onFormChange(form.copy(email = it)) },
             label = stringResource(R.string.register_email),
+            enabled = !busy,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
         )
         Spacer(Modifier.height(20.dp))
@@ -144,6 +151,7 @@ private fun RegisterCard(
             value = form.password,
             onValueChange = { onFormChange(form.copy(password = it)) },
             label = stringResource(R.string.register_password),
+            enabled = !busy,
             isPassword = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
         )
@@ -152,14 +160,16 @@ private fun RegisterCard(
             value = form.confirmPassword,
             onValueChange = { onFormChange(form.copy(confirmPassword = it)) },
             label = stringResource(R.string.register_confirm_password),
+            enabled = !busy,
             isPassword = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onRegister() }),
         )
         Spacer(Modifier.height(10.dp))
 
         TermsRow(
             checked = form.acceptedTerms,
-            onCheckedChange = { onFormChange(form.copy(acceptedTerms = it)) },
+            onCheckedChange = { if (!busy) onFormChange(form.copy(acceptedTerms = it)) },
             onTermsClick = onTermsClick,
         )
         // Figma: the terms text starts at y = 578 and the button at y = 630.
@@ -168,13 +178,15 @@ private fun RegisterCard(
         PrimaryButton(
             text = stringResource(R.string.register_submit),
             onClick = onRegister,
+            loading = busy,
+            loadingText = stringResource(R.string.register_submitting),
         )
         Spacer(Modifier.height(30.dp))
 
         AuthFooterLink(
             prompt = stringResource(R.string.register_have_account),
             action = stringResource(R.string.register_login),
-            onClick = onLogin,
+            onClick = { if (!busy) onLogin() },
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
     }

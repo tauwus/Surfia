@@ -11,6 +11,7 @@ import com.ayomancing.surfia.data.model.ParentAccount
 import com.ayomancing.surfia.data.model.RuleSource
 import com.ayomancing.surfia.data.model.Visit
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.time.Instant
 import java.time.LocalDate
@@ -28,18 +29,48 @@ interface AuthRepository {
 
     suspend fun register(name: String, email: String, password: String): Result<ParentAccount>
     suspend fun login(email: String, password: String): Result<ParentAccount>
+    /** Emails a link for choosing a new password. The link opens the app's Atur Ulang Kata Sandi screen. */
     suspend fun sendPasswordReset(email: String): Result<Unit>
+
+    /** Checks the code of a password-reset link and returns the account's email it belongs to. */
+    suspend fun verifyPasswordResetCode(oobCode: String): Result<String>
+
+    /** Sets [newPassword] with the code of a password-reset link. Does not sign in. */
+    suspend fun confirmPasswordReset(oobCode: String, newPassword: String): Result<Unit>
+
     suspend fun updateProfile(name: String, phone: String): Result<Unit>
+
+    /**
+     * Checks the signed-in parent's password without signing out (e.g. before Savior can be
+     * switched off on a child's device, which is signed in with the parent's account).
+     */
+    suspend fun confirmPassword(password: String): Result<Unit>
     fun logout()
 
     /** Whether the signed-in account's email is verified; refreshes from the server. False when signed out. */
     suspend fun isEmailVerified(): Boolean
 
     /**
+     * The last known answer of [isEmailVerified], without asking the server. Used to pick the
+     * first screen when the app starts; false when signed out.
+     */
+    fun isEmailVerifiedCached(): Boolean
+
+    /**
      * Emails Firebase's verification link to the signed-in account (free on the Spark plan) and
      * returns the address it went to. The user taps the link; [isEmailVerified] then turns true.
      */
     suspend fun sendEmailVerification(): Result<String>
+
+    /**
+     * Applies the code from a verification link opened in the app ([EmailActionLink]). Succeeds
+     * also when the link was used already but the signed-in account is verified. Each success is
+     * emitted on [emailVerifiedByLink].
+     */
+    suspend fun applyEmailVerification(oobCode: String): Result<Unit>
+
+    /** Emits after [applyEmailVerification] succeeded, so an open Verifikasi screen can move on. */
+    val emailVerifiedByLink: SharedFlow<Unit>
 }
 
 /**
@@ -52,12 +83,24 @@ interface FamilyRepository {
     suspend fun updateChild(child: Child): Result<Unit>
     suspend fun setSaviorActive(childId: String, active: Boolean): Result<Unit>
 
+    /** The child's device says whether its accessibility service runs (Child.protectionOn), with the time. */
+    suspend fun reportProtection(childId: String, running: Boolean): Result<Unit>
+
     /** Whitelist + blacklist, newest first. */
     fun rules(): Flow<List<BlockRule>>
 
-    /** Creates or replaces the rule for [domain] (normalized by the implementation). */
-    suspend fun setRule(domain: String, blocked: Boolean, category: ContentCategory?, source: RuleSource): Result<Unit>
-    suspend fun deleteRule(domain: String): Result<Unit>
+    /**
+     * Creates or replaces the rule for [domain] (normalized by the implementation) and [path]:
+     * "" for the whole domain, or one page ([com.ayomancing.surfia.data.model.pagePath]).
+     */
+    suspend fun setRule(
+        domain: String,
+        blocked: Boolean,
+        category: ContentCategory?,
+        source: RuleSource,
+        path: String = "",
+    ): Result<Unit>
+    suspend fun deleteRule(domain: String, path: String = ""): Result<Unit>
 
     /** Newest first. */
     fun incidents(): Flow<List<Incident>>
@@ -69,7 +112,11 @@ interface FamilyRepository {
      */
     suspend fun reportIncident(incident: Incident, screenshot: ByteArray?): Result<String>
 
-    /** Parent decision: also writes the domain rule (Blocked → blacklist, Allowed → whitelist). */
+    /**
+     * Parent decision. For a web page it also writes a rule for that page only (Blocked →
+     * blacklist, Allowed → whitelist); content in an app gets no rule and keeps being checked
+     * ([com.ayomancing.surfia.data.model.decisionTarget]).
+     */
     suspend fun decide(incidentId: String, decision: Decision): Result<Unit>
 
     /** The evidence screenshot (JPEG bytes) of an incident, or null when there is none. */
@@ -83,8 +130,12 @@ interface FamilyRepository {
     suspend fun registerDevice(token: String, role: DeviceRole): Result<Unit>
 }
 
-/** This device's chosen role, kept across restarts (SharedPreferences). */
+/** What this device remembers across restarts (SharedPreferences): its role and the intro. */
 interface DeviceSession {
     val role: StateFlow<DeviceRole?>
     fun setRole(role: DeviceRole?)
+
+    /** True once Welcome and Perizinan were passed; the app then opens at Login, not Welcome. */
+    val onboardingDone: Boolean
+    fun completeOnboarding()
 }

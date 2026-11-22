@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.ayomancing.surfia.ui.screens.child.BlockReason
 import com.ayomancing.surfia.ui.screens.child.ContentBlockedScreen
 import com.ayomancing.surfia.ui.theme.SurfiaTheme
 
@@ -21,13 +22,31 @@ class BlockedActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             SurfiaTheme {
-                ContentBlockedScreen(onClose = ::finish)
+                ContentBlockedScreen(onClose = ::finish, reason = reasonOf(intent))
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // singleTask: a second block while this is open shows the newer reason.
+        setIntent(intent)
+        setContent {
+            SurfiaTheme {
+                ContentBlockedScreen(onClose = ::finish, reason = reasonOf(intent))
             }
         }
     }
 
     companion object {
-        fun intent(context: Context): Intent =
-            Intent(context, BlockedActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        private const val EXTRA_REASON = "reason"
+
+        fun intent(context: Context, reason: BlockReason): Intent =
+            Intent(context, BlockedActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(EXTRA_REASON, reason.name)
+
+        private fun reasonOf(intent: Intent?): BlockReason =
+            BlockReason.entries.firstOrNull { it.name == intent?.getStringExtra(EXTRA_REASON) } ?: BlockReason.DetectedPage
     }
 }

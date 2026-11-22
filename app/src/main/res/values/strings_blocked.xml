@@ -3,6 +3,10 @@
     <!-- Content Blocked (Figma 280:1316): full-screen page the child sees when a site is blocked -->
     <string name="blocked_brand">Surfia</string>
     <string name="blocked_title">KONTEN\nDIBLOKIR</string>
-    <string name="blocked_message">Maaf, Halaman yang kamu akses mengandung unsur negatif. Kami telah memberi notifikasi kepada orang tua kamu.</string>
+    <!-- Only what really happened: a parent's rule notifies nobody; a detection becomes an incident in the parent's Notifikasi. -->
+    <string name="blocked_message_rule">Maaf, halaman ini diblokir oleh orang tua kamu.</string>
+    <string name="blocked_message_detected">Maaf, halaman yang kamu akses terdeteksi mengandung unsur negatif. Orang tua kamu bisa melihatnya di aplikasi Surfia.</string>
+    <string name="blocked_message_site">Maaf, situs ini terdeteksi sebagai situs negatif. Orang tua kamu bisa melihatnya di aplikasi Surfia.</string>
+    <string name="blocked_message_app">Maaf, konten di aplikasi ini terdeteksi mengandung unsur negatif. Orang tua kamu bisa melihatnya di aplikasi Surfia.</string>
     <string name="blocked_close">Tutup</string>
 </resources>

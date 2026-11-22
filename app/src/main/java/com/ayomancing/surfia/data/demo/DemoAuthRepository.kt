@@ -4,8 +4,11 @@ import com.ayomancing.surfia.data.AuthRepository
 import com.ayomancing.surfia.data.firebase.AuthMessages
 import com.ayomancing.surfia.data.model.ParentAccount
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
@@ -49,6 +52,20 @@ class DemoAuthRepository(
         return Result.success(Unit)
     }
 
+    /** Demo mode sends no email; any non-blank code is a link for the sample account. */
+    override suspend fun verifyPasswordResetCode(oobCode: String): Result<String> {
+        if (oobCode.isBlank()) return failure(AuthMessages.INVALID_RESET_LINK)
+        delay(LATENCY_MS)
+        return Result.success(DemoSampleData.parent.email)
+    }
+
+    override suspend fun confirmPasswordReset(oobCode: String, newPassword: String): Result<Unit> {
+        if (oobCode.isBlank()) return failure(AuthMessages.INVALID_RESET_LINK)
+        if (newPassword.length < MIN_PASSWORD) return failure(AuthMessages.WEAK_PASSWORD)
+        delay(LATENCY_MS)
+        return Result.success(Unit)
+    }
+
     override suspend fun updateProfile(name: String, phone: String): Result<Unit> {
         val current = _account.value ?: return failure(AuthMessages.NOT_SIGNED_IN)
         if (name.isBlank()) return failure(AuthMessages.MISSING_NAME)
@@ -56,17 +73,38 @@ class DemoAuthRepository(
         return Result.success(Unit)
     }
 
+    /** Demo: any password of at least 6 characters is the parent's. */
+    override suspend fun confirmPassword(password: String): Result<Unit> {
+        if (_account.value == null) return failure(AuthMessages.NOT_SIGNED_IN)
+        if (password.isEmpty()) return failure(AuthMessages.MISSING_PASSWORD)
+        delay(LATENCY_MS)
+        return if (password.length >= MIN_PASSWORD) Result.success(Unit) else failure(AuthMessages.WRONG_PASSWORD)
+    }
+
     override fun logout() {
         _account.value = null
     }
 
-    override suspend fun isEmailVerified(): Boolean = _account.value != null && emailVerified
+    override suspend fun isEmailVerified(): Boolean = isEmailVerifiedCached()
+
+    override fun isEmailVerifiedCached(): Boolean = _account.value != null && emailVerified
 
     override suspend fun sendEmailVerification(): Result<String> {
         val current = _account.value ?: return failure(AuthMessages.NOT_SIGNED_IN)
         delay(LATENCY_MS)
         emailVerified = true
         return Result.success(current.email)
+    }
+
+    private val _emailVerifiedByLink = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    override val emailVerifiedByLink: SharedFlow<Unit> = _emailVerifiedByLink.asSharedFlow()
+
+    /** Demo mode sends no email, so any code counts; useful for trying the link with adb. */
+    override suspend fun applyEmailVerification(oobCode: String): Result<Unit> {
+        if (oobCode.isBlank()) return failure(AuthMessages.INVALID_LINK)
+        emailVerified = true
+        _emailVerifiedByLink.tryEmit(Unit)
+        return Result.success(Unit)
     }
 
     private fun validate(email: String, password: String, shortPassword: String): String? = when {

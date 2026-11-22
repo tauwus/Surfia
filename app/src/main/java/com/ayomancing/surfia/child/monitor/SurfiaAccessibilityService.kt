@@ -1,6 +1,12 @@
 package com.ayomancing.surfia.child.monitor
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.collectLatest
+import com.ayomancing.surfia.data.model.PROTECTION_REPORT_INTERVAL
+import com.ayomancing.surfia.data.model.DeviceRole
+import android.content.Intent
 import android.accessibilityservice.AccessibilityService
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
@@ -16,35 +22,54 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Surfia's accessibility service: content checking in other browsers on a child device (the
- * in-app browser has its own path, child/browser). The user turns it on in Settings →
- * Accessibility, after the explanation on the Perizinan screen.
+ * Surfia's accessibility service: content checking on a child device (the in-app browser has its
+ * own path, child/browser). The user turns it on in Settings → Accessibility, after the
+ * explanation on the Perizinan screen.
  *
- * What it does, and no more:
- * - Listens to window events of the browsers in [BrowserApps] only.
- * - Reads the address bar URL and the visible page text ([ScreenReader]); never passwords or
- *   anything being typed.
- * - Hands them to [ScreenMonitor], which decides. A blocked page is left with the system Back
- *   action and covered by [BlockedActivity].
- * - Works only while this device is a child device with Savior on ([monitoredChild]), and shows
- *   an ongoing notification while it does ([ProtectionNotification]). It does not hide itself
- *   or stop anyone from turning it off.
+ * Two ways in, both only while this device is a child device with Savior on ([monitoredChild]):
+ * - **Browsers** ([BrowserApps]): reads the address bar URL and visible page text ([ScreenReader])
+ *   and classifies the text ([ScreenMonitor]); never passwords or anything being typed.
+ * - **Other apps** (media, social, galleries): takes a screenshot every few seconds while the app
+ *   is in front ([ScreenCapture]) and classifies the image ([ScreenshotMonitor]). Android 11+ only.
+ *
+ * A blocked page or app is left with the system Back action and covered by [BlockedActivity]. An
+ * ongoing notification ([ProtectionNotification]) shows while the service works; it does not hide
+ * itself or stop anyone from turning it off.
  */
 class SurfiaAccessibilityService : AccessibilityService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var child: StateFlow<MonitoredChild?>? = null
     private var monitor: ScreenMonitor? = null
+    private var screenshotMonitor: ScreenshotMonitor? = null
+    private var screenCapture: ScreenCapture? = null
+    private var monitoredApps: MonitoredApps? = null
+    private var power: PowerManager? = null
+
     private var pendingRead: Job? = null
+    private var pendingReread: Job? = null
+    private var captureLoop: Job? = null
     private var lastBlockAt = 0L
 
+    /** The child this device last reported protection for; see [reportStopped]. */
+    private var reportedChildId: String? = null
+
+    /** The app currently in front and when it came there, for the screenshot cadence. */
+    private var foregroundPackage: String? = null
+    private var foregroundSince = 0L
+    private var lastCaptureAt = 0L
+
     override fun onServiceConnected() {
-        // Events from browsers only; everything else never reaches this process.
-        serviceInfo = serviceInfo?.apply { packageNames = BrowserApps.packages.toTypedArray() }
+        // Events from every app: browsers for text, the rest for screenshots. Filtering is in code.
+        serviceInfo = serviceInfo?.apply { packageNames = null }
+        power = getSystemService(PowerManager::class.java)
+        monitoredApps = MonitoredApps.of(this)
+        screenCapture = ScreenCapture(this)
 
         val container = appContainer
         val who = monitoredChild(container.session.role, container.family.children())
@@ -58,17 +83,42 @@ class SurfiaAccessibilityService : AccessibilityService() {
             onBlock = ::block,
             log = ::trace,
         )
+        screenshotMonitor = ScreenshotMonitor(
+            classifier = container.classifier,
+            family = container.family,
+            child = { who.value },
+            onBlock = ::block,
+            log = ::trace,
+        )
+        // Tell the parent that checking really runs on this child's device: now, then every
+        // PROTECTION_REPORT_INTERVAL. Data Anak shows "Belum terhubung" when reports stop.
         scope.launch {
-            who.collect {
-                trace("protecting a child: ${it != null}")
-                ProtectionNotification.update(this@SurfiaAccessibilityService, active = it != null)
+            container.session.role.collectLatest { role ->
+                val childId = (role as? DeviceRole.ChildDevice)?.childId ?: return@collectLatest
+                reportedChildId = childId
+                while (isActive) {
+                    container.family.reportProtection(childId, running = true)
+                        .onFailure { trace("protection report failed: ${it.javaClass.simpleName}") }
+                    delay(PROTECTION_REPORT_INTERVAL.toMillis())
+                }
+            }
+        }
+        scope.launch {
+            who.collect { active ->
+                trace("protecting a child: ${active != null}")
+                ProtectionNotification.update(this@SurfiaAccessibilityService, active = active != null)
+                if (active != null) startCaptureLoop() else stopCaptureLoop()
             }
         }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val packageName = event?.packageName?.toString() ?: return
-        if (!BrowserApps.isBrowser(packageName) || child?.value == null) return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && packageName != foregroundPackage) {
+            foregroundPackage = packageName
+            foregroundSince = SystemClock.elapsedRealtime()
+        }
+        if (child?.value == null || !BrowserApps.isBrowser(packageName)) return
         // One read per burst of events, once the page has had a moment to draw.
         if (pendingRead?.isActive == true) return
         pendingRead = scope.launch {
@@ -76,6 +126,8 @@ class SurfiaAccessibilityService : AccessibilityService() {
             readScreen()
         }
     }
+
+    // Browsers: read the page and classify its text ---------------------------------------------
 
     private suspend fun readScreen() {
         val monitor = monitor ?: return
@@ -90,25 +142,73 @@ class SurfiaAccessibilityService : AccessibilityService() {
         // Walking a large page takes a while; keep it off the main thread.
         val page = withContext(Dispatchers.Default) { ScreenReader.pageText(root) }
         trace("read ${normalizeDomain(url)}: ${page.text.length} chars of text, title ${page.title.length} chars")
-        monitor.onPageText(packageName, url, page.title, page.text)
+        // The page may still be loading: read it again shortly even if Chrome sends no event.
+        if (monitor.onPageText(packageName, url, page.title, page.text)) scheduleReread()
     }
 
-    /** Takes a blocked page off the screen: Back in the browser, then the Konten Diblokir screen over it. */
+    private fun scheduleReread() {
+        if (pendingReread?.isActive == true) return
+        pendingReread = scope.launch {
+            delay(REREAD_MILLIS)
+            readScreen()
+        }
+    }
+
+    // Other apps: screenshot the screen and classify the image ----------------------------------
+
+    private fun startCaptureLoop() {
+        if (screenCapture == null || captureLoop?.isActive == true) return
+        captureLoop = scope.launch {
+            while (isActive) {
+                delay(TICK_MILLIS)
+                maybeCapture()
+            }
+        }
+    }
+
+    private fun stopCaptureLoop() {
+        captureLoop?.cancel()
+        captureLoop = null
+    }
+
+    private suspend fun maybeCapture() {
+        val capture = screenCapture ?: return
+        val screenshotMonitor = screenshotMonitor ?: return
+        val apps = monitoredApps ?: return
+        if (child?.value == null || power?.isInteractive != true) return
+        val packageName = foregroundPackage ?: return
+        if (!apps.shouldMonitor(packageName)) return
+
+        val now = SystemClock.elapsedRealtime()
+        if (now - foregroundSince < FIRST_SHOT_MILLIS || now - lastCaptureAt < INTERVAL_MILLIS) return
+        lastCaptureAt = now
+        if (!screenshotMonitor.shouldCapture(packageName)) return
+
+        val jpeg = capture.capture() ?: return
+        // The app may have changed while the screenshot was taken; attribute it to what is in front now.
+        val current = foregroundPackage
+        if (current == packageName) screenshotMonitor.onScreenshot(packageName, jpeg)
+    }
+
+    // Blocking ----------------------------------------------------------------------------------
+
+    /** Takes blocked content off the screen: Back in the app, then the Konten Diblokir screen over it. */
     private fun block(content: BlockedContent) {
-        // The verdict can arrive after the child left the browser; the page is blocked on return.
-        if (rootInActiveWindow?.packageName?.toString() != content.packageName) {
+        // The verdict can arrive after the child left the app; it is blocked on return instead.
+        val onScreen = rootInActiveWindow?.packageName?.toString()
+        if (onScreen != content.packageName) {
             trace("not blocking now: ${content.packageName} is no longer on screen")
             return
         }
         val now = SystemClock.elapsedRealtime()
         if (now - lastBlockAt < BLOCK_REPEAT_MILLIS) return
         lastBlockAt = now
-        trace("blocking ${normalizeDomain(content.url)} (${content.category.id})")
+        trace("blocking ${content.packageName} (${content.category.id})")
         performGlobalAction(GLOBAL_ACTION_BACK)
-        startActivity(BlockedActivity.intent(this))
+        startActivity(BlockedActivity.intent(this, content.reason))
     }
 
-    /** Debug builds only: which step ran, with domains, categories and lengths. Never page text. */
+    /** Debug builds only: which step ran, with packages, categories and lengths. Never page text or images. */
     private fun trace(message: String) {
         if (BuildConfig.DEBUG) Log.d(TAG, message)
     }
@@ -117,7 +217,25 @@ class SurfiaAccessibilityService : AccessibilityService() {
         // No feedback to interrupt.
     }
 
+    /** The user switched the service off (or the system unbinds it): tell the parent right away. */
+    override fun onUnbind(intent: Intent?): Boolean {
+        reportStopped()
+        return super.onUnbind(intent)
+    }
+
+    private fun reportStopped() {
+        val childId = reportedChildId ?: return
+        reportedChildId = null
+        val family = appContainer.family
+        // Not in [scope], which is cancelled with the service. Firestore queues the write and
+        // sends it while the process lives; if it doesn't, the report simply goes stale.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            withTimeoutOrNull(10_000) { family.reportProtection(childId, running = false) }
+        }
+    }
+
     override fun onDestroy() {
+        reportStopped()
         scope.cancel()
         ProtectionNotification.update(this, active = false)
         super.onDestroy()
@@ -127,7 +245,19 @@ class SurfiaAccessibilityService : AccessibilityService() {
         const val TAG = "SurfiaMonitor"
         const val SETTLE_MILLIS = 600L
 
+        /** While a page's text is still being checked, it is read again this often. */
+        const val REREAD_MILLIS = 2_500L
+
         /** Events keep coming while the block screen opens; don't press Back or open it twice. */
         const val BLOCK_REPEAT_MILLIS = 1_500L
+
+        /** How often the capture loop wakes to check whether a screenshot is due. */
+        const val TICK_MILLIS = 1_000L
+
+        /** Let a newly opened app draw before its first screenshot. */
+        const val FIRST_SHOT_MILLIS = 1_500L
+
+        /** Then one screenshot at most this often, per app in front: catches short videos without flooding. */
+        const val INTERVAL_MILLIS = 4_000L
     }
 }

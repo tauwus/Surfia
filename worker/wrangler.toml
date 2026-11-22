@@ -4,10 +4,26 @@ name = "surfia-api"
 main = "src/index.ts"
 compatibility_date = "2026-10-01"
 
+# Custom domain (zone surfia.my.id on Cloudflare): the API and the links in Firebase Auth emails.
+routes = [
+  { pattern = "api.surfia.my.id", custom_domain = true },
+  { pattern = "surfia.my.id", custom_domain = true },
+]
+
 [vars]
 # Firebase project id (Project settings → General). ID tokens must be issued for this project.
 FIREBASE_PROJECT_ID = "surfia-app"
+# Android App Links for the email links (/auth/action). Fingerprints are public, not secrets:
+# add the SHA-256 of every key that signs the app (each team member's debug key, the release key).
+#   keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android
+ANDROID_PACKAGE_NAME = "com.ayomancing.surfia"
+# Surfia's own verification email (POST /v1/auth/send-verification), sent through Resend.
+# The sender's domain must be verified in Resend; links use EMAIL_LINK_HOST/auth/action.
+EMAIL_FROM = "Surfia <noreply@surfia.my.id>"
+EMAIL_LINK_HOST = "surfia.my.id"
+ANDROID_CERT_SHA256 = "0C:C0:4A:62:DB:15:42:2E:68:C1:97:B6:82:60:5D:75:74:B8:55:B7:CC:D4:72:65:E7:54:B4:C4:56:9C:D0:4B"
 
 # Secrets (wrangler secret put …):
 #   GOOGLE_SERVICE_ACCOUNT  full JSON of a Firebase service-account key
 #   TYPESAFE_API_KEY        optional; without it classification answers 503 and the app uses its keyword filter
+#   RESEND_API_KEY          optional; without it the app sends Firebase's own verification email

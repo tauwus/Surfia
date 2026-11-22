@@ -1,5 +1,6 @@
 package com.ayomancing.surfia.ui.screens.parent
 
+import com.ayomancing.surfia.data.model.ProtectionStatus
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,6 +55,8 @@ data class ChildProfile(
     val gender: String,
     val birthDate: String,
     val isProtected: Boolean,
+    /** The real state (see Child.protectionStatus); defaults to the switch alone for previews. */
+    val protection: ProtectionStatus = if (isProtected) ProtectionStatus.Active else ProtectionStatus.Off,
 )
 
 /** Figma's green for the "Aktif" protection status (#28705A); the theme has no matching token. */
@@ -269,7 +272,12 @@ private fun PersonalDetails(child: ChildProfile) {
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.data_anak_protection), style = labelStyle, color = colors.textMuted)
-            val statusColor = if (child.isProtected) DataAnakActiveGreen else colors.saviorOff.onContainer
+            val statusColor = when (child.protection) {
+                ProtectionStatus.Active -> DataAnakActiveGreen
+                ProtectionStatus.Off -> colors.saviorOff.onContainer
+                // Switched on but not checking anything: the parent must notice this one.
+                ProtectionStatus.ServiceOff, ProtectionStatus.NotConnected -> colors.blocked.main
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -282,11 +290,24 @@ private fun PersonalDetails(child: ChildProfile) {
                 )
                 Text(
                     text = stringResource(
-                        if (child.isProtected) R.string.data_anak_protection_on else R.string.data_anak_protection_off,
+                        when (child.protection) {
+                            ProtectionStatus.Active -> R.string.data_anak_protection_on
+                            ProtectionStatus.Off -> R.string.data_anak_protection_off
+                            ProtectionStatus.ServiceOff -> R.string.data_anak_protection_service_off
+                            ProtectionStatus.NotConnected -> R.string.data_anak_protection_not_connected
+                        },
                     ),
                     style = interStyle(13f, FontWeight.Medium),
                     color = statusColor,
                 )
+            }
+            val hint = when (child.protection) {
+                ProtectionStatus.ServiceOff -> R.string.data_anak_protection_service_off_hint
+                ProtectionStatus.NotConnected -> R.string.data_anak_protection_not_connected_hint
+                else -> null
+            }
+            if (hint != null) {
+                Text(stringResource(hint), style = interStyle(11f), color = colors.textMuted)
             }
         }
     }
