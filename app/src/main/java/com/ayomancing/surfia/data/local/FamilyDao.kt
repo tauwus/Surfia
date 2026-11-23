@@ -82,6 +82,20 @@ interface FamilyDao {
     @Query("DELETE FROM visits")
     suspend fun clearVisits()
 
+    // ---- App usage (per child, day and app; synced while a screen reads it) ---------------------
+
+    @Query(
+        "SELECT * FROM app_usage WHERE dayEpoch >= :sinceDay AND (:childId IS NULL OR childId = :childId) " +
+            "ORDER BY dayEpoch DESC, seconds DESC",
+    )
+    fun appUsage(childId: String?, sinceDay: Long): Flow<List<AppUsageEntity>>
+
+    @Upsert
+    suspend fun upsertAppUsage(rows: List<AppUsageEntity>)
+
+    @Query("DELETE FROM app_usage")
+    suspend fun clearAppUsage()
+
     // ---- Owner ---------------------------------------------------------------------------------
 
     @Query("SELECT uid FROM cache_owner WHERE id = 0")
@@ -97,6 +111,7 @@ interface FamilyDao {
         clearRules()
         clearIncidents()
         clearVisits()
+        clearAppUsage()
         setOwner(CacheOwnerEntity(uid = uid))
     }
 }

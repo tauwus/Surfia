@@ -36,6 +36,8 @@ class SurfiaContentClassifier(
     private val cache: VerdictCache = VerdictCache(),
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val imagePreparer: (ByteArray) -> String? = { ImagePreparer.toBase64Jpeg(it) },
+    /** Debug trace of why a Jev call failed (error type and message, never content). */
+    private val onRemoteFailure: (String) -> Unit = {},
 ) : ContentClassifier {
 
     override fun ruleVerdict(url: String): Verdict? {
@@ -43,7 +45,7 @@ class SurfiaContentClassifier(
         if (domain.isEmpty()) return null
         val page = pagePath(url)
         val rule = rules.value
-            .filter { it.domain.isNotEmpty() && domainMatches(domain, it.domain) && (it.path.isEmpty() || it.path == page) }
+            .filter { !it.isApp && it.domain.isNotEmpty() && domainMatches(domain, it.domain) && (it.path.isEmpty() || it.path == page) }
             .maxWithOrNull(compareBy<BlockRule>({ it.path.isNotEmpty() }, { it.domain.length }))
             ?: return null
         return if (rule.blocked) {
@@ -84,8 +86,8 @@ class SurfiaContentClassifier(
         cache.get(key, nowMillis())?.let { return it.copy(source = VerdictSource.Cache) }
 
         val base64 = withContext(Dispatchers.Default) { runCatching { imagePreparer(image) }.getOrNull() }
-            ?: return safe()
-        val result = callRemote { client.classifyImage(base64, ImageFormat.Jpeg, url) } ?: return safe()
+            ?: return unavailable()
+        val result = callRemote { client.classifyImage(base64, ImageFormat.Jpeg, url) } ?: return unavailable()
         return verdictFrom(result.probabilities, VerdictSource.Jev, result)
             .also { cache.put(key, it, nowMillis()) }
     }
@@ -125,12 +127,16 @@ class SurfiaContentClassifier(
 
     /** Calls Jev with a timeout; null on timeout or any error (the caller falls back). */
     private suspend fun <T> callRemote(block: suspend () -> T): T? = try {
+        val started = nowMillis()
         withTimeoutOrNull(REMOTE_TIMEOUT_MILLIS) { block() }
+            .also { if (it == null) onRemoteFailure("no answer within ${nowMillis() - started} ms") }
     } catch (e: CancellationException) {
         // Rethrow if we were cancelled; a cancelled Firebase task just counts as a failure.
         currentCoroutineContext().ensureActive()
+        onRemoteFailure("cancelled: ${e.message?.take(160)}")
         null
     } catch (e: Exception) {
+        onRemoteFailure("${e::class.simpleName}: ${e.message?.take(160)}")
         null
     }
 
@@ -145,6 +151,8 @@ class SurfiaContentClassifier(
     private fun safe() = Verdict(
         ContentCategory.Aman, 1f, certain(ContentCategory.Aman), blocked = false, source = VerdictSource.Keyword,
     )
+
+    private fun unavailable() = safe().copy(source = VerdictSource.Unavailable)
 
     private fun certain(category: ContentCategory): Map<ContentCategory, Float> =
         ContentCategory.entries.associateWith { if (it == category) 1f else 0f }

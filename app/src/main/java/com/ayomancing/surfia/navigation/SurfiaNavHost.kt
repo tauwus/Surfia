@@ -48,6 +48,8 @@ fun SurfiaNavHost(
     modifier: Modifier = Modifier,
     passwordResetCode: String? = null,
     onPasswordResetOpened: () -> Unit = {},
+    browserUrl: String? = null,
+    onBrowserOpened: () -> Unit = {},
 ) {
     val container = LocalContext.current.appContainer
     val start = remember {
@@ -86,6 +88,19 @@ fun SurfiaNavHost(
             backStack.navigate(Route.AturUlangKataSandi(code))
         }
         onPasswordResetOpened()
+    }
+
+    // A page the child opened in another browser, sent here by the accessibility service: show
+    // it in Surfia's browser. Only on a child device; replaces a browser already on top.
+    LaunchedEffect(browserUrl) {
+        val url = browserUrl ?: return@LaunchedEffect
+        val childId = (container.session.role.value as? DeviceRole.ChildDevice)?.childId
+        if (childId != null && container.auth.account.value != null) {
+            val route = Route.Browser(childId, url)
+            if (backStack.lastOrNull() is Route.Browser) backStack.removeAt(backStack.lastIndex)
+            backStack.add(route)
+        }
+        onBrowserOpened()
     }
 
     NavDisplay(
@@ -180,7 +195,12 @@ fun SurfiaNavHost(
 
             // Child device
 
-            entry<Route.Savior> { route -> SaviorRoute(route.childId) }
+            entry<Route.Savior> { route ->
+                SaviorRoute(route.childId, onOpenBrowser = { backStack.navigate(Route.Browser(route.childId)) })
+            }
+            entry<Route.Browser> { route ->
+                BrowserRoute(route.childId, route.url, onExit = { backStack.pop() })
+            }
             entry<Route.ContentBlocked> {
                 ContentBlockedScreen(onClose = { backStack.pop() })
             }

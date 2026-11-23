@@ -2,6 +2,7 @@ package com.ayomancing.surfia.data.local
 
 import com.ayomancing.surfia.data.AuthRepository
 import com.ayomancing.surfia.data.FamilyRepository
+import com.ayomancing.surfia.data.model.AppUsage
 import com.ayomancing.surfia.data.model.BlockRule
 import com.ayomancing.surfia.data.model.Child
 import com.ayomancing.surfia.data.model.ContentCategory
@@ -74,6 +75,12 @@ class CachedFamilyRepository(
         dao.visits(childId, since.toEpochMilli()).collect { rows -> send(rows.map(VisitEntity::toVisit)) }
     }
 
+    /** Like [visits]: the range is kept fresh from the server while the flow is collected. */
+    override fun appUsage(childId: String?, since: LocalDate): Flow<List<AppUsage>> = channelFlow {
+        launch { remote.appUsage(childId, since).collect { list -> dao.upsertAppUsage(list.map(AppUsage::toEntity)) } }
+        dao.appUsage(childId, since.toEpochDay()).collect { rows -> send(rows.map(AppUsageEntity::toAppUsage)) }
+    }
+
     // ---- Writes: the server; the sync above mirrors the result ----------------------------------
 
     override suspend fun addChild(name: String, birthDate: LocalDate?, gender: Gender): Result<Child> =
@@ -96,6 +103,19 @@ class CachedFamilyRepository(
     ): Result<Unit> = remote.setRule(domain, blocked, category, source, path)
 
     override suspend fun deleteRule(domain: String, path: String): Result<Unit> = remote.deleteRule(domain, path)
+
+    override suspend fun setAppBlocked(packageName: String, appName: String, blocked: Boolean): Result<Unit> =
+        remote.setAppBlocked(packageName, appName, blocked)
+
+    override suspend fun addAppUsage(
+        childId: String,
+        packageName: String,
+        appName: String,
+        day: LocalDate,
+        seconds: Long,
+        opened: Boolean,
+        at: Instant,
+    ): Result<Unit> = remote.addAppUsage(childId, packageName, appName, day, seconds, opened, at)
 
     override suspend fun reportIncident(incident: Incident, screenshot: ByteArray?): Result<String> =
         remote.reportIncident(incident, screenshot)

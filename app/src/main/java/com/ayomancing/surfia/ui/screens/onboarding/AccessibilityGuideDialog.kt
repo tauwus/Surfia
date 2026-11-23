@@ -85,6 +85,7 @@ private fun DisclosureBody() {
             lines = listOf(
                 stringResource(R.string.perizinan_a11y_do_browser),
                 stringResource(R.string.perizinan_a11y_do_app),
+                stringResource(R.string.perizinan_a11y_do_usage),
             ),
         )
         Section(
@@ -93,6 +94,7 @@ private fun DisclosureBody() {
             lines = listOf(
                 stringResource(R.string.perizinan_a11y_why_check),
                 stringResource(R.string.perizinan_a11y_why_block),
+                stringResource(R.string.perizinan_a11y_why_apps),
             ),
         )
         Section(

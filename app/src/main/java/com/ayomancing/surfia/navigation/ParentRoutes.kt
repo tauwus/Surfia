@@ -1,5 +1,6 @@
 package com.ayomancing.surfia.navigation
 
+import com.ayomancing.surfia.data.model.sourceLabel
 import kotlinx.coroutines.delay
 import java.time.Instant
 import androidx.compose.runtime.produceState
@@ -203,6 +204,7 @@ fun LakukanTindakanRoute(incidentId: String, onDone: () -> Unit, onOpenBlockedLi
     ShowMessages(vm)
     val incident by vm.incident.collectAsStateWithLifecycle()
     val evidence by vm.evidence.collectAsStateWithLifecycle()
+    val appBlocked by vm.appBlocked.collectAsStateWithLifecycle()
 
     val current = incident
     if (current == null) {
@@ -214,7 +216,7 @@ fun LakukanTindakanRoute(incidentId: String, onDone: () -> Unit, onOpenBlockedLi
         childName = current.childName,
         // The page itself ("contoh.com/halaman"), so the parent knows what the decision covers.
         domain = current.decisionTarget()?.let { (domain, path) -> if (path == "/") domain else domain + path }
-            ?: current.domain.ifBlank { current.url },
+            ?: current.sourceLabel,
         scope = when {
             current.decisionTarget() == null -> DecisionScope.App
             current.siteWide -> DecisionScope.Site
@@ -225,6 +227,11 @@ fun LakukanTindakanRoute(incidentId: String, onDone: () -> Unit, onOpenBlockedLi
         onOpenBlockedList = onOpenBlockedList,
         categoryLabel = current.category.label,
         evidence = evidence,
+        onBlockApp = if (current.decisionTarget() == null && current.sourceApp != null && !appBlocked) {
+            { vm.blockApp(onDone) }
+        } else {
+            null
+        },
     )
 }
 
@@ -232,6 +239,7 @@ fun LakukanTindakanRoute(incidentId: String, onDone: () -> Unit, onOpenBlockedLi
 fun LaporanRoute(childId: String, onBack: () -> Unit) {
     val container = LocalContext.current.appContainer
     val vm = viewModel(key = childId) { LaporanViewModel(createSavedStateHandle(), container.family, childId) }
+    ShowMessages(vm)
     val state by vm.state.collectAsStateWithLifecycle()
     LaporanAktivitasScreen(
         periodIndex = state.periodIndex,
@@ -242,6 +250,8 @@ fun LaporanRoute(childId: String, onBack: () -> Unit) {
         daily = state.daily,
         categories = state.categories,
         onBack = onBack,
+        apps = state.apps,
+        onAppBlockedChange = vm::setAppBlocked,
     )
 }
 

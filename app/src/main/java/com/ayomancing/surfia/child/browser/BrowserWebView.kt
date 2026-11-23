@@ -2,6 +2,7 @@ package com.ayomancing.surfia.child.browser
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Bundle
@@ -30,7 +31,7 @@ import kotlin.math.roundToInt
 private const val SCREENSHOT_MAX_WIDTH = 1080
 private const val SCREENSHOT_QUALITY = 70
 private const val MAX_REPORTED_IMAGES = 300
-private const val BLANK_PAGE = "about:blank"
+internal const val BLANK_PAGE = "about:blank"
 
 /**
  * Creates the WebView for Surfia's browser: JavaScript on (for text extraction and the image
@@ -44,6 +45,10 @@ internal fun createSurfiaWebView(
     bootstrapScript: String,
     onRendererGone: () -> Unit,
 ): WebView {
+    // Debug builds only: lets DevTools inspect the page (e.g. which picture each tile covers).
+    if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+        WebView.setWebContentsDebuggingEnabled(true)
+    }
     val webView = WebView(context)
     webView.settings.apply {
         javaScriptEnabled = true
@@ -104,6 +109,7 @@ private class SurfiaWebViewClient(
             viewModel.onNavigationBlocked(url, committed = false)
             return true
         }
+        viewModel.onNavigationStarting(url)
         enforceSafeSearch(url)?.let { safeUrl ->
             view.loadUrl(safeUrl)
             return true
@@ -114,7 +120,9 @@ private class SurfiaWebViewClient(
     // Runs on a WebView background thread. Main-frame blocks are shown by onPageStarted.
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
         val url = request.url.toString()
-        if (!viewModel.shouldBlockNavigation(url)) return null
+        // Blocked sites (also ad frames and images from them) and images judged harmful before
+        // are not loaded at all; everything else loads and is checked by the page script.
+        if (!viewModel.shouldBlockNavigation(url) && !viewModel.isBlockedImage(url)) return null
         return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
     }
 

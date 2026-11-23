@@ -34,6 +34,9 @@ data class RuleEntity(
     val category: String?,
     val source: String,
     val updatedAt: Long,
+    /** "site" or "app" ([com.ayomancing.surfia.data.model.RuleKind]). */
+    val kind: String = "site",
+    val appName: String? = null,
 )
 
 @Entity(tableName = "incidents", indices = [Index("createdAt")])
@@ -51,6 +54,7 @@ data class IncidentEntity(
     val createdAt: Long,
     val decision: String,
     val siteWide: Boolean = false,
+    val sourceAppName: String? = null,
 )
 
 @Entity(tableName = "visits", indices = [Index("createdAt"), Index("childId", "createdAt")])
@@ -64,6 +68,19 @@ data class VisitEntity(
     val blocked: Boolean,
     val sourceApp: String?,
     val createdAt: Long,
+)
+
+@Entity(tableName = "app_usage", indices = [Index("dayEpoch"), Index("childId", "dayEpoch")])
+data class AppUsageEntity(
+    /** [com.ayomancing.surfia.data.model.appUsageId]. */
+    @PrimaryKey val id: String,
+    val childId: String,
+    val dayEpoch: Long,
+    val packageName: String,
+    val appName: String,
+    val seconds: Long,
+    val opens: Int,
+    val lastUsedAt: Long,
 )
 
 /** One row: whose data the tables hold. A different account signing in clears them. */

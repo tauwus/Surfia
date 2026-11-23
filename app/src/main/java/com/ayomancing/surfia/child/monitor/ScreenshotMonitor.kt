@@ -4,6 +4,7 @@ import com.ayomancing.surfia.ui.screens.child.BlockReason
 import com.ayomancing.surfia.classifier.ContentClassifier
 import com.ayomancing.surfia.classifier.ImageFormat
 import com.ayomancing.surfia.classifier.Verdict
+import com.ayomancing.surfia.classifier.VerdictSource
 import com.ayomancing.surfia.data.FamilyRepository
 import com.ayomancing.surfia.data.model.ContentKind
 import com.ayomancing.surfia.data.model.Decision
@@ -38,6 +39,8 @@ class ScreenshotMonitor(
     private val blockCooldown: Duration = Duration.ofSeconds(30),
     /** Debug trace of each decision (package, category; never the screenshot). */
     private val log: (String) -> Unit = {},
+    /** The name the phone shows for an app, saved on the incident for the parent. */
+    private val appName: (String) -> String = { it },
 ) {
     private var lastHash: Int? = null
     private var inFlight = false
@@ -71,8 +74,13 @@ class ScreenshotMonitor(
         } finally {
             inFlight = false
         }
+        // Nothing was judged (offline, rate limit): forget the frame so the next screenshot of
+        // the same screen is checked instead of being skipped as already seen.
+        if (verdict == null || verdict.source == VerdictSource.Unavailable) lastHash = null
         verdict ?: return
-        log("screenshot of $packageName: ${verdict.category.id} blocked=${verdict.blocked} source=${verdict.source}")
+        val top = verdict.probabilities.entries.sortedByDescending { it.value }.take(3)
+            .joinToString { "${it.key.id} ${"%.2f".format(java.util.Locale.ROOT, it.value)}" }
+        log("screenshot of $packageName: ${verdict.category.id} blocked=${verdict.blocked} ($top) source=${verdict.source}")
         if (!verdict.blocked || child() == null) return
 
         blockedUntil[packageName] = nowProvider().plus(blockCooldown)
@@ -101,6 +109,7 @@ class ScreenshotMonitor(
         kind = ContentKind.Image,
         screenshotPath = null,
         sourceApp = packageName,
+        sourceAppName = appName(packageName),
         createdAt = now,
         decision = Decision.Pending,
     )

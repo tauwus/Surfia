@@ -41,7 +41,7 @@ class StartRouteTest {
             Route.LupaKataSandi("a@b.c"), Route.AturUlangKataSandi("code"),
         )
         open.forEach { assertFalse("$it", it.requiresAccount) }
-        listOf(Route.VerifikasiEmail, Route.PilihPengguna, Route.Home, Route.Profil, Route.Savior("c1"), Route.LakukanTindakan("i1"))
+        listOf(Route.VerifikasiEmail, Route.PilihPengguna, Route.Home, Route.Profil, Route.Savior("c1"), Route.Browser("c1", "https://a.com"), Route.LakukanTindakan("i1"))
             .forEach { assertTrue("$it", it.requiresAccount) }
     }
 

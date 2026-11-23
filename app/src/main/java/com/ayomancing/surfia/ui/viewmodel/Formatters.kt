@@ -1,5 +1,8 @@
 package com.ayomancing.surfia.ui.viewmodel
 
+import com.ayomancing.surfia.ui.screens.parent.AppItem
+import com.ayomancing.surfia.data.report.AppReportRow
+import com.ayomancing.surfia.data.model.sourceLabel
 import com.ayomancing.surfia.data.model.protectionStatus
 import com.ayomancing.surfia.data.model.BlockRule
 import com.ayomancing.surfia.data.model.Child
@@ -81,7 +84,7 @@ fun Incident.toAccessRequest(zone: ZoneId, today: LocalDate): AccessRequest = Ac
     id = id,
     childName = childName,
     time = formatRequestTime(createdAt, zone, today),
-    site = domain.ifBlank { url },
+    site = sourceLabel,
     category = category.label,
     decision = decision.toAccessDecision(),
 )
@@ -92,6 +95,7 @@ fun BlockRule.toSiteRule(): SiteRule = SiteRule(
     category = category?.label ?: "Lainnya",
     isBlocked = blocked,
     path = path,
+    appName = if (isApp) label else null,
 )
 
 /** A visit row on Home; [blockedNow] reflects the current rules, so the lock icon follows them. */
@@ -101,4 +105,32 @@ fun Visit.toActivityItem(zone: ZoneId, blockedNow: Boolean): ActivityItem = Acti
     time = formatVisitTime(createdAt, zone),
     isPositive = !category.isNegative,
     isBlocked = blockedNow,
+)
+
+/** "< 1 menit", "45 menit", "1 jam 5 menit", "2 jam". */
+fun formatUsageTime(seconds: Long): String {
+    val minutes = seconds / 60
+    val hours = minutes / 60
+    val rest = minutes % 60
+    return when {
+        minutes < 1 -> "< 1 menit"
+        hours == 0L -> "$minutes menit"
+        rest == 0L -> "$hours jam"
+        else -> "$hours jam $rest menit"
+    }
+}
+
+/** An app row of Laporan: "1 jam 5 menit · dibuka 3x". */
+fun AppReportRow.toAppItem(): AppItem = AppItem(
+    packageName = packageName,
+    name = appName,
+    usage = when {
+        // Listed for its detections or its rule only: no time logged yet in this period.
+        seconds == 0L && opens == 0 -> "Belum ada waktu pakai tercatat"
+        opens > 0 -> "${formatUsageTime(seconds)} · dibuka ${opens}x"
+        else -> formatUsageTime(seconds)
+    },
+    detections = detections,
+    blocked = blocked,
+    blockable = blockable,
 )

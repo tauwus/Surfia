@@ -73,6 +73,8 @@ fun SaviorScreen(
     /** Whether Surfia's accessibility service really runs on this device; false shows a warning. */
     serviceRunning: Boolean = true,
     onOpenAccessibility: () -> Unit = {},
+    /** Opens Surfia's browser; null hides the button (e.g. in previews of the bare switch). */
+    onOpenBrowser: (() -> Unit)? = null,
 ) {
     // Switched on but nothing is checked: say so instead of a green "Aktif".
     val notRunning = isActive && !serviceRunning
@@ -162,6 +164,21 @@ fun SaviorScreen(
             if (notRunning) {
                 Spacer(Modifier.height(20.dp))
                 NotRunningCard(onOpenAccessibility)
+            }
+            if (onOpenBrowser != null) {
+                Spacer(Modifier.height(24.dp))
+                PrimaryButton(
+                    text = stringResource(R.string.savior_open_browser),
+                    onClick = onOpenBrowser,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.savior_open_browser_hint),
+                    style = ArimoStyles.label,
+                    color = SurfiaTheme.colors.textMuted,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
     }

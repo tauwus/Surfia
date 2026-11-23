@@ -2,6 +2,7 @@ package com.ayomancing.surfia.notifications
 
 import android.content.Context
 import android.util.Log
+import com.ayomancing.surfia.data.model.sourceLabel
 import com.ayomancing.surfia.di.AppContainer
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CancellationException
@@ -45,7 +46,7 @@ object PushTokenRegistrar {
         return scope.launch {
             container.family.incidents().collect { incidents ->
                 filter.take(incidents).forEach {
-                    IncidentNotifier.show(app, it.id, it.childName, it.domain, it.category.id)
+                    IncidentNotifier.show(app, it.id, it.childName, it.sourceLabel, it.category.id)
                 }
             }
         }

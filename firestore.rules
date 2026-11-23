@@ -34,14 +34,16 @@ service cloud.firestore {
           && data().saviorActive is bool;
       }
 
-      // Doc id = normalized domain.
+      // Doc id = normalized domain (+ path), or "app:<package>" for a blocked app (kind 'app').
       match /rules/{domain} {
         allow read, delete: if isOwner(uid);
         allow create, update: if isOwner(uid)
           && data().domain is string
           && data().blocked is bool
           && data().source in ['parent', 'auto']
-          && (data().get('category', null) == null || isCategory(data().category));
+          && (data().get('category', null) == null || isCategory(data().category))
+          && data().get('kind', 'site') in ['site', 'app']
+          && isOptionalString(data().get('appName', null));
       }
 
       match /incidents/{incidentId} {
@@ -79,6 +81,19 @@ service cloud.firestore {
           && data().blocked is bool
           && isOptionalString(data().get('sourceApp', null));
         allow update: if isOwner(uid) && isCategory(data().category);
+      }
+
+      // Time in one app per child and day; doc id = <childId>_<yyyy-mm-dd>_<package>.
+      // The child's phone adds to it with increments, so create and update are the same write.
+      match /appUsage/{usageId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && data().childId is string
+          && data().packageName is string
+          && data().appName is string
+          && data().day is string
+          && data().seconds is number && data().seconds >= 0
+          && data().opens is number && data().opens >= 0;
       }
 
       // Doc id = FCM token.

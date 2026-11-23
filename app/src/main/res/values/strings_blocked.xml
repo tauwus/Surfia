@@ -7,6 +7,7 @@
     <string name="blocked_message_rule">Maaf, halaman ini diblokir oleh orang tua kamu.</string>
     <string name="blocked_message_detected">Maaf, halaman yang kamu akses terdeteksi mengandung unsur negatif. Orang tua kamu bisa melihatnya di aplikasi Surfia.</string>
     <string name="blocked_message_site">Maaf, situs ini terdeteksi sebagai situs negatif. Orang tua kamu bisa melihatnya di aplikasi Surfia.</string>
+    <string name="blocked_message_parent_app">Maaf, aplikasi ini diblokir oleh orang tua kamu.</string>
     <string name="blocked_message_app">Maaf, konten di aplikasi ini terdeteksi mengandung unsur negatif. Orang tua kamu bisa melihatnya di aplikasi Surfia.</string>
     <string name="blocked_close">Tutup</string>
 </resources>

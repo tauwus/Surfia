@@ -2,12 +2,15 @@ package com.ayomancing.surfia
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import com.ayomancing.surfia.child.browser.isWebUrl
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import android.graphics.Color
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
@@ -15,41 +18,70 @@ import com.ayomancing.surfia.data.EmailActionLink
 import com.ayomancing.surfia.di.appContainer
 import com.ayomancing.surfia.navigation.SurfiaNavHost
 import com.ayomancing.surfia.ui.theme.SurfiaTheme
-import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * The app's only screen host. Also receives the links from Firebase Auth emails
- * (https://<SURFIA_LINK_HOST>/auth/action, Android App Links): a verification link is applied
- * here and the Verifikasi Email screen moves on by itself; a password-reset link opens Atur Ulang
- * Kata Sandi in the app. singleTask, so a tapped link reuses the
+ * The app's only screen host. Also receives the links from Surfia's emails that
+ * [EmailLinkActivity] keeps in the app (this phone is the one in the process): a verification
+ * link is applied here and the Verifikasi Email screen moves on by itself; a password-reset link
+ * opens Atur Ulang Kata Sandi in the app. singleTask, so a tapped link reuses the
  * running app instead of starting a second one at Welcome.
  */
 class MainActivity : ComponentActivity() {
     /** The code of a password-reset link waiting to be opened by SurfiaNavHost. */
     private val passwordResetCode = MutableStateFlow<String?>(null)
+    private val browserUrl = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Surfia's theme is light only: dark bar icons, also when the phone is in dark mode.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
         setContent {
             SurfiaTheme {
                 val resetCode by passwordResetCode.collectAsState()
+                val openUrl by browserUrl.collectAsState()
                 SurfiaNavHost(
                     passwordResetCode = resetCode,
                     onPasswordResetOpened = { passwordResetCode.value = null },
+                    browserUrl = openUrl,
+                    onBrowserOpened = { browserUrl.value = null },
                 )
             }
         }
         // Not again after a rotation or process restore: the link was handled already.
-        if (savedInstanceState == null) handleEmailLink(intent)
+        if (savedInstanceState == null) {
+            handleEmailLink(intent)
+            handleBrowserRequest(intent)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handleEmailLink(intent)
+        handleBrowserRequest(intent)
+    }
+
+    /** [openInBrowser]: a web page to show in Surfia's browser (http(s) only). */
+    private fun handleBrowserRequest(intent: Intent?) {
+        val url = intent?.getStringExtra(EXTRA_BROWSER_URL) ?: return
+        intent.removeExtra(EXTRA_BROWSER_URL)
+        if (isWebUrl(url)) browserUrl.value = url
+    }
+
+    companion object {
+        /** A web page the accessibility service moved here from another browser. */
+        const val EXTRA_BROWSER_URL = "com.ayomancing.surfia.BROWSER_URL"
+
+        /** Opens [url] in Surfia's browser, on top of whatever Surfia shows. */
+        fun openInBrowser(context: android.content.Context, url: String): Intent =
+            Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_BROWSER_URL, url)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 
     private fun handleEmailLink(intent: Intent?) {
@@ -61,7 +93,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (!link.isVerifyEmail) {
-            openFirebaseActionPage(link)
+            openWebPage(link)
             return
         }
         val auth = appContainer.auth
@@ -72,14 +104,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Other actions (email change, recovery) are done on Firebase's own page, in the browser. */
-    private fun openFirebaseActionPage(link: EmailActionLink) {
-        val projectId = FirebaseApp.getApps(this).firstOrNull()?.options?.projectId
-        if (projectId == null) {
-            toast(R.string.verify_link_failed)
-            return
-        }
-        val page = Intent(Intent.ACTION_VIEW, Uri.parse(link.firebaseActionPage(projectId)))
+    /** Other actions (email change, recovery): Surfia's web page, which hands them to Firebase. */
+    private fun openWebPage(link: EmailActionLink) {
+        val page = Intent(Intent.ACTION_VIEW, Uri.parse(link.webPage(BuildConfig.SURFIA_LINK_HOST)))
             .addCategory(Intent.CATEGORY_BROWSABLE)
         try {
             startActivity(page)

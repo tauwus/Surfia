@@ -1,5 +1,6 @@
 package com.ayomancing.surfia.child.monitor
 
+import com.ayomancing.surfia.data.model.isAlwaysAllowedApp
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -13,6 +14,10 @@ import android.provider.Settings
  * - the home launcher;
  * - the active keyboard;
  * - browsers, which are already covered by the text path ([ScreenMonitor]).
+ *
+ * It also decides which apps count for the parent's app report ([shouldTrack]) and which ones a
+ * parent's rule may block ([canBlock]): never Surfia, the system, the launcher, the keyboard,
+ * Settings or the phone and emergency apps, so a child can always call for help.
  */
 class MonitoredApps private constructor(
     private val ownPackage: String,
@@ -26,8 +31,17 @@ class MonitoredApps private constructor(
         return !BrowserApps.isBrowser(packageName)
     }
 
+    /** Apps whose time goes in the parent's report: what [shouldMonitor] takes, plus browsers. */
+    fun shouldTrack(packageName: String): Boolean =
+        shouldMonitor(packageName) || BrowserApps.isBrowser(packageName)
+
+    /** Whether a parent's app rule may take [packageName] off the screen. */
+    fun canBlock(packageName: String): Boolean =
+        shouldTrack(packageName) && !isAlwaysAllowedApp(packageName)
+
     companion object {
         private val ALWAYS_SKIP = setOf("com.android.systemui")
+
 
         fun of(context: Context): MonitoredApps {
             val app = context.applicationContext

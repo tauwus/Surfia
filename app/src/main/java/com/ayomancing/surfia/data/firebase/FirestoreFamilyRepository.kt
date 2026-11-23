@@ -1,8 +1,10 @@
 package com.ayomancing.surfia.data.firebase
 
+import com.ayomancing.surfia.data.model.isAlwaysAllowedApp
 import android.util.Log
 import com.ayomancing.surfia.data.AuthRepository
 import com.ayomancing.surfia.data.FamilyRepository
+import com.ayomancing.surfia.data.model.AppUsage
 import com.ayomancing.surfia.data.model.BlockRule
 import com.ayomancing.surfia.data.model.Child
 import com.ayomancing.surfia.data.model.ContentCategory
@@ -10,7 +12,10 @@ import com.ayomancing.surfia.data.model.Decision
 import com.ayomancing.surfia.data.model.DeviceRole
 import com.ayomancing.surfia.data.model.Gender
 import com.ayomancing.surfia.data.model.Incident
+import com.ayomancing.surfia.data.model.RuleKind
 import com.ayomancing.surfia.data.model.RuleSource
+import com.ayomancing.surfia.data.model.appRuleKey
+import com.ayomancing.surfia.data.model.appUsageId
 import com.ayomancing.surfia.data.model.decisionTarget
 import com.ayomancing.surfia.data.model.ruleKey
 import com.ayomancing.surfia.data.model.Visit
@@ -65,6 +70,7 @@ class FirestoreFamilyRepository(
     private fun visits(uid: String): CollectionReference = family(uid).collection(Fs.VISITS)
     private fun devices(uid: String): CollectionReference = family(uid).collection(Fs.DEVICES)
     private fun screenshots(uid: String): CollectionReference = family(uid).collection(Fs.INCIDENT_SCREENSHOTS)
+    private fun appUsage(uid: String): CollectionReference = family(uid).collection(Fs.APP_USAGE)
 
     // ---- Children ------------------------------------------------------------------------------
 
@@ -121,6 +127,19 @@ class FirestoreFamilyRepository(
 
     override suspend fun deleteRule(domain: String, path: String): Result<Unit> = write { uid ->
         rules(uid).document(ruleKey(requireDomain(domain), path)).delete().await()
+        Unit
+    }
+
+    override suspend fun setAppBlocked(packageName: String, appName: String, blocked: Boolean): Result<Unit> = write { uid ->
+        require(packageName.isNotBlank()) { "Empty package name" }
+        require(!blocked || !isAlwaysAllowedApp(packageName)) { "$appName tidak bisa diblokir." }
+        val doc = rules(uid).document(appRuleKey(packageName))
+        if (blocked) {
+            val rule = ruleToMap(packageName, true, null, RuleSource.Parent, kind = RuleKind.App, appName = appName)
+            doc.set(rule + updatedNow()).await()
+        } else {
+            doc.delete().await()
+        }
         Unit
     }
 
@@ -224,6 +243,44 @@ class FirestoreFamilyRepository(
         Unit
     }
 
+    // ---- App usage -----------------------------------------------------------------------------
+
+    /**
+     * Queried by day only (an automatic single-field index) and filtered by child here, so no
+     * composite index is needed; a family has a few dozen app-days a week.
+     */
+    override fun appUsage(childId: String?, since: LocalDate): Flow<List<AppUsage>> = listFlow(
+        query = { uid ->
+            appUsage(uid).whereGreaterThanOrEqualTo(Fs.DAY, since.toString())
+                .orderBy(Fs.DAY, Query.Direction.DESCENDING)
+                .limit(APP_USAGE_LIMIT)
+        },
+        mapper = { id, data -> appUsageFromMap(id, data) },
+    ).map { list -> list.filterNotNull().filter { childId == null || it.childId == childId } }
+
+    override suspend fun addAppUsage(
+        childId: String,
+        packageName: String,
+        appName: String,
+        day: LocalDate,
+        seconds: Long,
+        opened: Boolean,
+        at: Instant,
+    ): Result<Unit> = write { uid ->
+        // Increments, so writes from the same day add up (also when queued offline).
+        val fields = mapOf(
+            Fs.CHILD_ID to childId,
+            Fs.DAY to day.toString(),
+            Fs.PACKAGE_NAME to packageName,
+            Fs.APP_NAME to appName,
+            Fs.SECONDS to FieldValue.increment(seconds.coerceAtLeast(0)),
+            Fs.OPENS to FieldValue.increment(if (opened) 1L else 0L),
+            Fs.LAST_USED_AT to at.toTimestamp(),
+        )
+        appUsage(uid).document(appUsageId(childId, day, packageName)).set(fields, SetOptions.merge()).await()
+        Unit
+    }
+
     // ---- Devices -------------------------------------------------------------------------------
 
     override suspend fun registerDevice(token: String, role: DeviceRole): Result<Unit> = write { uid ->
@@ -235,7 +292,7 @@ class FirestoreFamilyRepository(
     // ---- Helpers -------------------------------------------------------------------------------
 
     /** Live list of [query]'s documents for the signed-in family; empty while signed out. */
-    private fun <T : Any> listFlow(
+    private fun <T> listFlow(
         query: (uid: String) -> Query,
         mapper: (id: String, data: Map<String, Any?>) -> T,
     ): Flow<List<T>> = uids.flatMapLatest { uid ->
@@ -270,6 +327,7 @@ class FirestoreFamilyRepository(
         const val TAG = "FirestoreFamilyRepo"
         const val INCIDENT_LIMIT = 300L
         const val VISIT_LIMIT = 2000L
+        const val APP_USAGE_LIMIT = 2000L
     }
 }
 

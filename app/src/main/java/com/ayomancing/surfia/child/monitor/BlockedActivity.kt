@@ -5,7 +5,9 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import android.graphics.Color
 import com.ayomancing.surfia.ui.screens.child.BlockReason
 import com.ayomancing.surfia.ui.screens.child.ContentBlockedScreen
 import com.ayomancing.surfia.ui.theme.SurfiaTheme
@@ -19,7 +21,11 @@ class BlockedActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Surfia's theme is light only: dark bar icons, also when the phone is in dark mode.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
         setContent {
             SurfiaTheme {
                 ContentBlockedScreen(onClose = ::finish, reason = reasonOf(intent))

@@ -12,6 +12,12 @@ enum class VerdictSource {
     Keyword,
     /** A recent result for the same content, from the in-memory cache. */
     Cache,
+    /**
+     * Nothing was judged: Jev couldn't answer an image (offline, rate limit) and keywords can't
+     * judge images. [Verdict.blocked] is false, but callers that hide content until it is
+     * checked should keep it hidden and may ask again later.
+     */
+    Unavailable,
 }
 
 /**

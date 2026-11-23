@@ -1,5 +1,6 @@
 package com.ayomancing.surfia.child.monitor
 
+import com.ayomancing.surfia.classifier.VerdictSource
 import com.ayomancing.surfia.child.browser.FakeClassifier
 import com.ayomancing.surfia.child.browser.FakeFamily
 import com.ayomancing.surfia.child.browser.verdict
@@ -64,6 +65,18 @@ class ScreenshotMonitorTest {
         monitor.onScreenshot(TIKTOK, same.copyOf())
 
         assertEquals(1, imageCalls)
+    }
+
+    @Test
+    fun `a frame jev couldn't judge is tried again on the next screenshot`() = runTest {
+        val same = frame(1, negative = false)
+        classifier.imageVerdict = { imageCalls++; verdict(ContentCategory.Aman, 1f, blocked = false, source = VerdictSource.Unavailable) }
+        monitor.onScreenshot(TIKTOK, same)
+        classifier.imageVerdict = { imageCalls++; verdict(ContentCategory.Pornografi, 0.9f, blocked = true) }
+        monitor.onScreenshot(TIKTOK, same.copyOf())
+
+        assertEquals(2, imageCalls)
+        assertEquals(1, blocks.size)
     }
 
     @Test

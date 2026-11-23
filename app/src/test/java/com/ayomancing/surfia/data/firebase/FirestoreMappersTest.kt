@@ -92,6 +92,42 @@ class FirestoreMappersTest {
         assertNull(sparse.category)
         assertEquals(RuleSource.Parent, sparse.source)
         assertEquals(Instant.EPOCH, sparse.updatedAt)
+        // Rules written before app rules existed have no kind: they are site rules.
+        assertEquals(com.ayomancing.surfia.data.model.RuleKind.Site, sparse.kind)
+    }
+
+    @Test
+    fun appRule_keepsThePackageCase() {
+        val pkg = "com.miHoYo.GenshinImpact"
+        val map = ruleToMap(pkg, true, null, RuleSource.Parent, kind = com.ayomancing.surfia.data.model.RuleKind.App, appName = "Genshin Impact")
+        val rule = ruleFromMap(com.ayomancing.surfia.data.model.appRuleKey(pkg), map)
+        assertEquals(pkg, rule.domain)
+        assertTrue(rule.isApp)
+        assertEquals("Genshin Impact", rule.label)
+        assertEquals("app:$pkg", rule.key)
+    }
+
+    @Test
+    fun appUsage_readsTheDayAndCounts() {
+        val usage = appUsageFromMap(
+            "budi_2026-11-20_com.ss.android.ugc.trill",
+            mapOf(
+                "childId" to "budi", "day" to "2026-11-20", "packageName" to "com.ss.android.ugc.trill",
+                "appName" to "TikTok", "seconds" to 125L, "opens" to 2L, "lastUsedAt" to instant.toTimestamp(),
+            ),
+        )!!
+        assertEquals(LocalDate.of(2026, 11, 20), usage.day)
+        assertEquals(125L, usage.seconds)
+        assertEquals(2, usage.opens)
+        assertEquals("budi_2026-11-20_com.ss.android.ugc.trill", usage.id)
+        assertNull(appUsageFromMap("x", mapOf("childId" to "budi")))
+    }
+
+    @Test
+    fun alwaysAllowedApps() {
+        assertTrue(com.ayomancing.surfia.data.model.isAlwaysAllowedApp("com.android.settings"))
+        assertTrue(com.ayomancing.surfia.data.model.isAlwaysAllowedApp("com.samsung.android.emergencymode.service"))
+        assertFalse(com.ayomancing.surfia.data.model.isAlwaysAllowedApp("com.ss.android.ugc.trill"))
     }
 
     @Test

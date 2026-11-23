@@ -1,5 +1,6 @@
 package com.ayomancing.surfia.data.demo
 
+import com.ayomancing.surfia.data.model.AppUsage
 import com.ayomancing.surfia.data.model.BlockRule
 import com.ayomancing.surfia.data.model.Child
 import com.ayomancing.surfia.data.model.ContentCategory
@@ -134,6 +135,42 @@ object DemoSampleData {
      * About 250 visits over the last [VISIT_DAYS] days, newest first. Deterministic for a given
      * [now] and [zone].
      */
+    /** A week of app use for both children: a few minutes to an hour a day per app. */
+    fun appUsage(now: Instant, zone: ZoneId = ZoneId.systemDefault()): List<AppUsage> {
+        val today = now.atZone(zone).toLocalDate()
+        val apps = listOf(
+            "com.ss.android.ugc.trill" to "TikTok",
+            "com.google.android.youtube" to "YouTube",
+            "com.roblox.client" to "Roblox",
+            "com.whatsapp" to "WhatsApp",
+        )
+        val random = Random(SEED)
+        return buildList {
+            for (child in listOf(BUDI_ID, SARI_ID)) {
+                for (back in 0 until 7) {
+                    val day = today.minusDays(back.toLong())
+                    for ((pkg, name) in apps) {
+                        val minutes = random.nextInt(0, 65)
+                        if (minutes < 3) continue
+                        add(
+                            AppUsage(
+                                childId = child,
+                                day = day,
+                                packageName = pkg,
+                                appName = name,
+                                seconds = minutes * 60L,
+                                opens = 1 + minutes / 12,
+                                lastUsedAt = day.atTime(19, minutes % 60).atZone(zone).toInstant().coerceAtMost(now),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun Instant.coerceAtMost(max: Instant): Instant = if (isAfter(max)) max else this
+
     fun visits(now: Instant, zone: ZoneId = ZoneId.systemDefault()): List<Visit> {
         val random = Random(SEED)
         val today = now.atZone(zone).toLocalDate()

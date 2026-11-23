@@ -13,6 +13,8 @@
     <string name="savior_not_running_title">Perlindungan belum berjalan</string>
     <string name="savior_not_running_message">Aksesibilitas Surfia mati di HP ini, jadi belum ada yang diperiksa. Nyalakan di Pengaturan → Aksesibilitas → Surfia.</string>
     <string name="savior_open_accessibility">Buka Pengaturan Aksesibilitas</string>
+    <string name="savior_open_browser">Buka Browser Surfia</string>
+    <string name="savior_open_browser_hint">Browser yang aman: gambar diperiksa dulu sebelum ditampilkan.</string>
     <!-- Switching Savior off on a child's device -->
     <string name="savior_password_title">Matikan Savior?</string>
     <string name="savior_password_message">Hanya orang tua yang bisa mematikan perlindungan. Masukkan kata sandi akun orang tua.</string>

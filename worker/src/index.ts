@@ -1,10 +1,13 @@
 import type { Classification } from "./config";
 import type { Env } from "./env";
-import { ACTION_PATH, ASSET_LINKS_PATH, assetLinks, forwardEmailAction } from "./emailLinks";
+import { actionPage, WEB_ACTION_PATH } from "./actionPage";
+import { parseActionRequest, runEmailAction } from "./emailActions";
+import { ACTION_PATH, ASSET_LINKS_PATH, assetLinks } from "./emailLinks";
 import { ApiError, errorResponse, json } from "./errors";
 import { requireCaller } from "./firebaseAuth";
 import { classifyDomainWithJev, classifyImageWithJev, classifyTextWithJev, JevError } from "./jev";
 import { notifyIncident } from "./notify";
+import { parsePasswordResetRequest, sendPasswordResetEmail } from "./passwordResetEmail";
 import { RateLimiter } from "./throttle";
 import { parseDomainRequest, parseImageRequest, parseTextRequest } from "./validate";
 import { sendVerificationEmail } from "./verificationEmail";
@@ -12,13 +15,18 @@ import { sendVerificationEmail } from "./verificationEmail";
 /*
  * Surfia API on Cloudflare Workers (free plan). Firebase Auth makes and checks the email
  * verification codes; this Worker sends Surfia's own email for them through Resend
- * (verificationEmail.ts) and hosts the link (emailLinks.ts). The /v1 POST endpoints need a
- * Firebase ID token (`Authorization: Bearer <token>`); the uid and email always come from it.
+ * (verificationEmail.ts, passwordResetEmail.ts) and hosts the link (emailLinks.ts). The /v1 POST
+ * endpoints need a Firebase ID token (`Authorization: Bearer <token>`), except the password reset
+ * of a signed-out user; the uid and email always come from the token.
  *
  *   GET  /v1/health                      → { ok, classifier }    (no auth; for setup checks)
- *   GET  /auth/action?mode&oobCode…      → 302 to Firebase's action page (no auth; email links)
+ *   GET  /auth/action?mode&oobCode…      → Surfia's verify / reset page (actionPage.ts); other modes
+ *                                          302 to Firebase's action page (no auth; email links)
+ *   GET  /auth/web?…                     → the same page on a path App Links don't open in the app
+ *   POST /v1/auth/action                 { action, oobCode, apiKey, newPassword? } (no auth; the page)
  *   GET  /.well-known/assetlinks.json    → Android App Links statement (no auth)
  *   POST /v1/auth/send-verification      {}                      → { sent, alreadyVerified, email }
+ *   POST /v1/auth/send-password-reset    { email }               → { sent } (no auth; signed out)
  *   POST /v1/classify/text              { text, url? }          → Classification
  *   POST /v1/classify/image              { imageBase64, format, url? } → Classification
  *   POST /v1/classify/domain             { domain }              → Classification (by name only)
@@ -48,9 +56,18 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (request.method === "GET") {
     if (pathname === "/v1/health") return json({ ok: true, classifier: Boolean(env.TYPESAFE_API_KEY) });
     if (pathname === ASSET_LINKS_PATH) return assetLinks(env);
-    if (pathname === ACTION_PATH) return forwardEmailAction(new URL(request.url), env);
+    if (pathname === ACTION_PATH || pathname === WEB_ACTION_PATH) return actionPage(new URL(request.url), env);
   }
   if (request.method !== "POST") throw new ApiError("not-found", "Endpoint tidak ada.");
+
+  if (pathname === "/v1/auth/action") {
+    const action = parseActionRequest(await readJson(request));
+    return json(await runEmailAction(action, request.headers.get("CF-Connecting-IP")));
+  }
+  if (pathname === "/v1/auth/send-password-reset") {
+    const email = parsePasswordResetRequest(await readJson(request));
+    return json(await sendPasswordResetEmail(env, email, request.headers.get("CF-Connecting-IP")));
+  }
 
   const caller = await requireCaller(request, env);
   const body = await readJson(request);

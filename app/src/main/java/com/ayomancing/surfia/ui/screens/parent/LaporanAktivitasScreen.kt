@@ -1,5 +1,8 @@
 package com.ayomancing.surfia.ui.screens.parent
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +59,20 @@ enum class CategorySeverity { High, Medium, Low }
 /** One row of "Kategori Terbanyak": a category and its share of the flagged content. */
 data class CategoryShare(val name: String, val percent: Int, val severity: CategorySeverity)
 
+/**
+ * One row of "Aplikasi": e.g. `AppItem("com.ss.android.ugc.trill", "TikTok", "1 jam 5 menit · dibuka 3x", 2, false)`.
+ * [detections] is how many times Surfia found negative content on screen in it.
+ */
+data class AppItem(
+    val packageName: String,
+    val name: String,
+    val usage: String,
+    val detections: Int,
+    val blocked: Boolean,
+    /** False for apps a rule never blocks (Settings, phone, emergency): no button. */
+    val blockable: Boolean = true,
+)
+
 @Composable
 private fun CategorySeverity.color(): Color = when (this) {
     CategorySeverity.High -> SurfiaTheme.colors.blocked.main
@@ -67,7 +84,8 @@ private fun CategorySeverity.color(): Color = when (this) {
  * Laporan Aktifitas (Figma 280:643): the activity report of a child. A blue back header,
  * the period tabs (Semua / Harian / Bulanan), three stat tiles (visited, blocked, total),
  * the "Konten Negatif per Hari" bar chart, where the busiest day is red, and the
- * "Kategori Terbanyak" bars. The content scrolls on short screens.
+ * "Kategori Terbanyak" bars, then the apps the child used ("Aplikasi") with a Blokir / Buka
+ * blokir button each. The content scrolls on short screens.
  */
 @Composable
 fun LaporanAktivitasScreen(
@@ -80,6 +98,8 @@ fun LaporanAktivitasScreen(
     categories: List<CategoryShare>,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    apps: List<AppItem> = emptyList(),
+    onAppBlockedChange: (AppItem, Boolean) -> Unit = { _, _ -> },
 ) {
     Column(
         modifier
@@ -107,6 +127,7 @@ fun LaporanAktivitasScreen(
             }
             DailyChart(daily)
             CategoryList(categories)
+            AppList(apps, onAppBlockedChange)
         }
     }
 }
@@ -258,6 +279,72 @@ private fun CategoryList(categories: List<CategoryShare>) {
     }
 }
 
+/**
+ * "Aplikasi": the apps the child used in the period, most time first. Each row: the app's name,
+ * its time and opens, the detections in red, and a Blokir / Buka blokir pill.
+ */
+@Composable
+private fun AppList(apps: List<AppItem>, onBlockedChange: (AppItem, Boolean) -> Unit) {
+    val colors = SurfiaTheme.colors
+    Column(Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.laporan_apps_title), style = SectionTitleStyle, color = Color.Black)
+        Spacer(Modifier.height(4.dp))
+        Text(stringResource(R.string.laporan_apps_hint), style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+        Spacer(Modifier.height(12.dp))
+        if (apps.isEmpty()) {
+            Text(stringResource(R.string.laporan_apps_empty), style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
+            return@Column
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            apps.forEach { app ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.small)
+                        .background(Color.White)
+                        .border(1.dp, colors.segmentBorder, MaterialTheme.shapes.small)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = app.name,
+                            style = ArimoStyles.body.copy(fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold),
+                            color = Color.Black,
+                            maxLines = 1,
+                        )
+                        Text(app.usage, style = MaterialTheme.typography.labelSmall, color = colors.textStrong)
+                        if (app.detections > 0) {
+                            Text(
+                                text = stringResource(R.string.laporan_app_detections, app.detections),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.blocked.main,
+                            )
+                        }
+                    }
+                    if (!app.blockable && !app.blocked) return@Row
+                    Spacer(Modifier.width(10.dp))
+                    val label = stringResource(if (app.blocked) R.string.laporan_app_unblock else R.string.laporan_app_block)
+                    Box(
+                        Modifier
+                            .clip(CircleShape)
+                            .background(if (app.blocked) colors.cardInCard else colors.blocked.main)
+                            .clickable(role = Role.Button) { onBlockedChange(app, !app.blocked) }
+                            .semantics { contentDescription = "$label ${app.name}" }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (app.blocked) MaterialTheme.colorScheme.primary else Color.White,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Preview(name = "Laporan Aktifitas", widthDp = 412, heightDp = 917)
 @Composable
 private fun LaporanAktivitasScreenPreview() {
@@ -283,6 +370,10 @@ private fun LaporanAktivitasScreenPreview() {
                 CategoryShare("Pendidikan", 2, CategorySeverity.Low),
             ),
             onBack = {},
+            apps = listOf(
+                AppItem("com.ss.android.ugc.trill", "TikTok", "1 jam 5 menit · dibuka 3x", 2, blocked = false),
+                AppItem("com.roblox.client", "Roblox", "35 menit · dibuka 1x", 0, blocked = true),
+            ),
         )
     }
 }

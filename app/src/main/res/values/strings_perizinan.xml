@@ -15,11 +15,13 @@
     <string name="perizinan_a11y_do_title">Yang Surfia periksa</string>
     <string name="perizinan_a11y_do_browser">Alamat dan teks halaman web di aplikasi browser.</string>
     <string name="perizinan_a11y_do_app">Tangkapan layar aplikasi lain yang dibuka anak, seperti media sosial, untuk memeriksa gambar dan videonya.</string>
+    <string name="perizinan_a11y_do_usage">Aplikasi yang dibuka anak dan berapa lama dipakai.</string>
 
     <!-- Section: why. -->
     <string name="perizinan_a11y_why_title">Untuk apa</string>
     <string name="perizinan_a11y_why_check">Memeriksa apakah ada pornografi, perjudian, atau kekerasan.</string>
     <string name="perizinan_a11y_why_block">Memblokir konten negatif dan memberi tahu orang tua beserta buktinya.</string>
+    <string name="perizinan_a11y_why_apps">Menampilkan laporan pemakaian aplikasi ke orang tua, dan menutup aplikasi yang diblokir orang tua.</string>
 
     <!-- Section: what Surfia does NOT do (privacy). -->
     <string name="perizinan_a11y_not_title">Yang tidak Surfia lakukan</string>

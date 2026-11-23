@@ -44,7 +44,7 @@ export async function sendVerificationEmail(env: Env, caller: Caller): Promise<S
     throw new ApiError("resource-exhausted", "Tunggu sebentar sebelum mengirim ulang email.", { retryAfterSeconds: 60 });
   }
 
-  const link = verificationLink(env, await firebaseVerificationLink(env, email));
+  const link = verificationLink(env, await firebaseOobLink(env, "VERIFY_EMAIL", email));
   await sendWithResend(env, {
     to: email,
     subject: "Verifikasi email akun Surfia",
@@ -54,12 +54,15 @@ export async function sendVerificationEmail(env: Env, caller: Caller): Promise<S
   return { sent: true, alreadyVerified: false, email };
 }
 
-/** Firebase's own link for [email] (its code is what matters), without sending an email. */
-async function firebaseVerificationLink(env: Env, email: string): Promise<string> {
+/**
+ * Firebase's own link of [requestType] for [email] (its code is what matters), without sending an
+ * email. An unknown address throws `not-found`.
+ */
+export async function firebaseOobLink(env: Env, requestType: "VERIFY_EMAIL" | "PASSWORD_RESET", email: string): Promise<string> {
   const url = `https://identitytoolkit.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/accounts:sendOobCode`;
   const response = await googleFetch(env, url, {
     method: "POST",
-    body: JSON.stringify({ requestType: "VERIFY_EMAIL", email, returnOobLink: true }),
+    body: JSON.stringify({ requestType, email, returnOobLink: true }),
   });
   if (!response.ok) {
     const text = await safeText(response);
@@ -68,20 +71,27 @@ async function firebaseVerificationLink(env: Env, email: string): Promise<string
       throw new ApiError("resource-exhausted", "Terlalu banyak permintaan email. Coba lagi nanti.", { retryAfterSeconds: 300 });
     }
     if (/EMAIL_NOT_FOUND|USER_NOT_FOUND/.test(text)) throw new ApiError("not-found", "Akun tidak ditemukan.");
-    throw new ApiError("unavailable", "Link verifikasi tidak bisa dibuat. Coba lagi sebentar lagi.", { fallback: true });
+    if (/USER_DISABLED/.test(text)) throw new ApiError("permission-denied", "Akun ini dinonaktifkan.");
+    throw new ApiError("unavailable", "Link email tidak bisa dibuat. Coba lagi sebentar lagi.", { fallback: true });
   }
   const body = (await response.json()) as { oobLink?: string };
-  if (!body.oobLink) throw new ApiError("internal", "Firebase tidak mengembalikan link verifikasi.", { fallback: true });
+  // With email enumeration protection, an unknown address gets a 200 without a link.
+  if (!body.oobLink) throw new ApiError("not-found", "Akun tidak ditemukan.", { fallback: true });
   return body.oobLink;
 }
 
 /** Same code and API key as Firebase's link, on Surfia's own host. */
 export function verificationLink(env: Env, firebaseLink: string): string {
+  return actionLink(env, firebaseLink, "verifyEmail");
+}
+
+/** Firebase's link moved onto https://<EMAIL_LINK_HOST>/auth/action, with [mode]. */
+export function actionLink(env: Env, firebaseLink: string, mode: "verifyEmail" | "resetPassword"): string {
   const source = new URL(firebaseLink);
   const oobCode = source.searchParams.get("oobCode");
-  if (!oobCode) throw new ApiError("internal", "Link verifikasi dari Firebase tidak lengkap.", { fallback: true });
+  if (!oobCode) throw new ApiError("internal", "Link dari Firebase tidak lengkap.", { fallback: true });
   const link = new URL(`https://${env.EMAIL_LINK_HOST}${ACTION_PATH}`);
-  link.searchParams.set("mode", "verifyEmail");
+  link.searchParams.set("mode", mode);
   link.searchParams.set("oobCode", oobCode);
   const apiKey = source.searchParams.get("apiKey");
   if (apiKey) link.searchParams.set("apiKey", apiKey);
@@ -89,7 +99,7 @@ export function verificationLink(env: Env, firebaseLink: string): string {
   return link.toString();
 }
 
-async function sendWithResend(env: Env, mail: { to: string; subject: string; html: string; text: string }): Promise<void> {
+export async function sendWithResend(env: Env, mail: { to: string; subject: string; html: string; text: string }): Promise<void> {
   const response = await fetch(RESEND_URL, {
     method: "POST",
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
@@ -117,7 +127,7 @@ export function verificationText(link: string, name?: string): string {
     "Terima kasih sudah mendaftar di Surfia. Ketuk link berikut untuk memverifikasi email Anda:",
     link,
     "",
-    "Buka link ini di HP yang sudah memasang aplikasi Surfia, maka aplikasinya akan terbuka dan langsung lanjut.",
+    "Link ini bisa dibuka di HP atau komputer mana saja. Setelah email terverifikasi, aplikasi Surfia di HP tempat Anda mendaftar akan lanjut sendiri.",
     "Link hanya bisa dipakai sekali. Kalau Anda tidak merasa mendaftar, abaikan email ini.",
     "",
     "Salam,",
@@ -139,7 +149,7 @@ export function verificationHtml(link: string, name?: string): string {
 <p style="margin:0 0 12px;font-size:16px">${escapeHtml(greeting(name))}</p>
 <p style="margin:0 0 20px;font-size:15px;line-height:1.5">Terima kasih sudah mendaftar di Surfia. Ketuk tombol di bawah untuk memverifikasi email Anda.</p>
 <p style="margin:0 0 20px;text-align:center"><a href="${href}" style="display:inline-block;background:#1E40AF;color:#FFFFFF;text-decoration:none;font-weight:bold;font-size:15px;padding:12px 28px;border-radius:10px">Verifikasi email</a></p>
-<p style="margin:0 0 12px;font-size:13px;line-height:1.5;color:#64748B">Buka email ini di HP yang sudah memasang aplikasi Surfia, maka aplikasinya akan terbuka dan langsung lanjut. Link hanya bisa dipakai sekali.</p>
+<p style="margin:0 0 12px;font-size:13px;line-height:1.5;color:#64748B">Link ini bisa dibuka di HP atau komputer mana saja. Setelah email terverifikasi, aplikasi Surfia di HP tempat Anda mendaftar akan lanjut sendiri. Link hanya bisa dipakai sekali.</p>
 <p style="margin:0 0 12px;font-size:13px;line-height:1.5;color:#64748B">Kalau tombol tidak berfungsi, salin link ini ke browser:<br><a href="${href}" style="color:#1E40AF;word-break:break-all">${href}</a></p>
 <p style="margin:0;font-size:13px;line-height:1.5;color:#64748B">Kalau Anda tidak merasa mendaftar, abaikan email ini.</p>
 </td></tr>
@@ -149,6 +159,6 @@ export function verificationHtml(link: string, name?: string): string {
 </body></html>`;
 }
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }

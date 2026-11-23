@@ -16,6 +16,7 @@ import com.ayomancing.surfia.data.model.Incident
 import com.ayomancing.surfia.data.model.RuleSource
 import com.ayomancing.surfia.data.model.Visit
 import com.ayomancing.surfia.data.model.normalizeDomain
+import com.ayomancing.surfia.ui.screens.child.BlockReason
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -52,6 +54,9 @@ class BrowserViewModelTest {
 
     @After
     fun tearDown() = Dispatchers.resetMain()
+
+    /** A whole page of text: a safe answer on it is final at once. */
+    private val fullText = List(40) { "teks halaman berita olahraga" }.joinToString(" ")
 
     private fun viewModel() = BrowserViewModel(
         classifier = classifier,
@@ -107,17 +112,17 @@ class BrowserViewModelTest {
         val url = "https://kompas.com/berita"
         repeat(2) {
             vm.onPageStarted(url)
-            vm.onPageTextExtracted(url, "Berita", "teks halaman")
+            vm.onPageTextExtracted(url, "Berita", fullText)
         }
         vm.onPageStarted("$url#bagian")
-        vm.onPageTextExtracted("$url#bagian", "Berita", "teks halaman")
+        vm.onPageTextExtracted("$url#bagian", "Berita", fullText)
         assertEquals(1, classifier.textCalls)
         assertEquals(1, family.visits.size)
         assertEquals(PageStatus.Safe, vm.state.value.status)
 
         now = now.plusSeconds(61)
         vm.onPageStarted(url)
-        vm.onPageTextExtracted(url, "Berita", "teks halaman")
+        vm.onPageTextExtracted(url, "Berita", fullText)
         assertEquals(2, classifier.textCalls)
         assertEquals(2, family.visits.size)
     }
@@ -131,7 +136,7 @@ class BrowserViewModelTest {
         vm.onImagesFound(url, listOf(PageImage("s1", "https://a.test/icon.png", 24, 24)))
         assertTrue(commands.isEmpty()) // small images wait for the page verdict
 
-        vm.onPageTextExtracted(url, "A", "halo")
+        vm.onPageTextExtracted(url, "A", fullText)
         assertEquals(
             listOf(BrowserCommand.MarkPageSafe, BrowserCommand.RevealImages(listOf("s1"))),
             commands,
@@ -157,7 +162,7 @@ class BrowserViewModelTest {
         }
         val url = "https://slot.test/main"
         vm.onPageStarted(url)
-        vm.onPageTextExtracted(url, "Slot", "deposit slot gacor")
+        vm.onPageTextExtracted(url, "Slot", "deposit slot gacor bonus new member hari ini, daftar sekarang juga")
 
         assertNull(blockedWhenCaptured) // evidence is taken before the block page shows
         assertEquals(BlockedPage(url, ContentCategory.Judi, committed = true), vm.state.value.blocked)
@@ -180,7 +185,7 @@ class BrowserViewModelTest {
     }
 
     @Test
-    fun `large images are checked up to four per page, harmful ones covered and reported`() = runTest {
+    fun `large images are checked, harmful ones covered and reported`() = runTest {
         classifier.imageVerdict = { bytes ->
             val blocked = String(bytes).contains("bad")
             verdict(if (blocked) ContentCategory.Pornografi else ContentCategory.Aman, 0.8f, blocked)
@@ -200,10 +205,10 @@ class BrowserViewModelTest {
                 PageImage("6", "https://cdn.test/tiny.png", 50, 50),
             ),
         )
-        assertEquals(4, downloads.size)
+        assertEquals(5, downloads.size)
         assertTrue(BrowserCommand.CoverImages(listOf("2")) in commands)
         val revealed = commands.filterIsInstance<BrowserCommand.RevealImages>().flatMap { it.ids }
-        assertEquals(setOf("1", "3", "4"), revealed.toSet())
+        assertEquals(setOf("1", "3", "4", "5"), revealed.toSet())
         val (incident, evidence) = family.incidents.single()
         assertEquals(ContentKind.Image, incident.kind)
         assertEquals(ContentCategory.Pornografi, incident.category)
@@ -212,9 +217,41 @@ class BrowserViewModelTest {
         // The same image elsewhere on the next page reuses the result: no new download or incident.
         vm.onPageStarted("https://gambar.test/2")
         vm.onImagesFound("https://gambar.test/2", listOf(PageImage("9", "https://cdn.test/bad.jpg", 800, 600)))
-        assertEquals(4, downloads.size)
+        assertEquals(5, downloads.size)
         assertEquals(BrowserCommand.CoverImages(listOf("9")), commands.last())
+        assertTrue("not even downloaded by the WebView again", vm.isBlockedImage("https://cdn.test/bad.jpg"))
         assertEquals(1, family.incidents.size)
+    }
+
+    @Test
+    fun `suggestive images under the block threshold are covered without a report`() = runTest {
+        classifier.imageVerdict = { bytes ->
+            val porn = when {
+                String(bytes).contains("ranjang") -> 0.31f
+                String(bytes).contains("tangan") -> 0.06f
+                else -> 0f
+            }
+            Verdict(
+                ContentCategory.Aman, 1f - porn,
+                mapOf(ContentCategory.Aman to 1f - porn, ContentCategory.Pornografi to porn),
+                blocked = false, source = VerdictSource.Jev,
+            )
+        }
+        val vm = viewModel()
+        val commands = commandsOf(vm)
+        val url = "https://www.google.test/search?q=x"
+        vm.onPageStarted(url)
+        vm.onImagesFound(
+            url,
+            listOf(
+                PageImage("1", "https://cdn.test/ranjang.jpg", 300, 300),
+                PageImage("2", "https://cdn.test/tangan.jpg", 300, 300),
+            ),
+        )
+        assertTrue(BrowserCommand.CoverImages(listOf("1")) in commands)
+        assertTrue(BrowserCommand.RevealImages(listOf("2")) in commands)
+        assertTrue("not downloaded again", vm.isBlockedImage("https://cdn.test/ranjang.jpg"))
+        assertTrue("no incident for a borderline image", family.incidents.isEmpty())
     }
 
     @Test
@@ -235,6 +272,165 @@ class BrowserViewModelTest {
         assertFalse(vm.shouldBlockNavigation("https://kompas.com/"))
         assertFalse(vm.shouldBlockNavigation("about:blank"))
         assertEquals(0, classifier.textCalls)
+    }
+
+    // ---- Text read before the page finished loading ----------------------------------------------
+
+    @Test
+    fun `text too short to judge is ignored until there is more`() = runTest {
+        val vm = viewModel()
+        val url = "https://memuat.test/"
+        vm.onPageStarted(url)
+        vm.onPageTextExtracted(url, "", "Memuat… Menu Masuk")
+        assertEquals(0, classifier.textCalls)
+        assertEquals("not called safe yet", PageStatus.Checking, vm.state.value.status)
+    }
+
+    @Test
+    fun `safe text sent early is checked again once the page grew, and logged once`() = runTest {
+        val vm = viewModel()
+        val url = "https://berita.test/a"
+        vm.onPageStarted(url)
+        vm.onPageTextExtracted(url, "A", "Judul berita dan menu situs saja, halaman masih dimuat oleh browser")
+        assertEquals(PageStatus.Safe, vm.state.value.status)
+        assertTrue("not logged before the page is complete", family.visits.isEmpty())
+
+        classifier.textVerdict = verdict(ContentCategory.Judi, 0.9f, blocked = true)
+        vm.onPageTextExtracted(url, "A", fullText)
+        assertEquals(2, classifier.textCalls)
+        assertEquals(ContentCategory.Judi, vm.state.value.blocked?.category)
+        assertTrue("only the blocked visit", family.visits.single().blocked)
+    }
+
+    @Test
+    fun `a short safe page is logged when the child moves on, text that barely grew is not sent again`() = runTest {
+        val vm = viewModel()
+        val url = "https://pendek.test/"
+        vm.onPageStarted(url)
+        vm.onPageTextExtracted(url, "P", "Halaman pendek dengan sedikit teks tentang kegiatan sekolah minggu ini")
+        vm.onPageTextExtracted(url, "P", "Halaman pendek dengan sedikit teks tentang kegiatan sekolah minggu ini saja")
+        assertEquals(1, classifier.textCalls)
+        assertTrue(family.visits.isEmpty())
+
+        vm.onPageStarted("https://lain.test/")
+        assertEquals(url, family.visits.single().url)
+        assertFalse(family.visits.single().blocked)
+    }
+
+    // ---- The site's name, and images Jev couldn't judge ------------------------------------------
+
+    @Test
+    fun `a site whose name is on the keyword list is blocked before it loads, once reported`() = runTest {
+        val vm = viewModel()
+        assertTrue(vm.shouldBlockNavigation("https://bokep-indo.test/video"))
+        assertTrue("its ad frames and images too", vm.shouldBlockNavigation("https://cdn.xnxx.test/banner.jpg"))
+
+        vm.onNavigationBlocked("https://bokep-indo.test/video", committed = false)
+        vm.onNavigationBlocked("https://bokep-indo.test/lain", committed = false)
+        val blocked = vm.state.value.blocked!!
+        assertEquals(BlockReason.DetectedSite, blocked.reason)
+        assertEquals(ContentCategory.Pornografi, blocked.category)
+        val incident = family.incidents.single().first
+        assertTrue(incident.siteWide)
+        assertEquals("bokep-indo.test", incident.domain)
+        assertEquals(1, family.visits.count { it.blocked })
+    }
+
+    @Test
+    fun `a site the parent allowed is not blocked by its name`() {
+        classifier.allowedDomains += "bokep-indo.test"
+        assertFalse(viewModel().shouldBlockNavigation("https://bokep-indo.test/"))
+    }
+
+    @Test
+    fun `a rule block says the parent blocked it`() {
+        classifier.blockedDomains += "judi.test"
+        val vm = viewModel()
+        vm.onNavigationBlocked("https://judi.test/", committed = false)
+        assertEquals(BlockReason.ParentRule, vm.state.value.blocked!!.reason)
+    }
+
+    @Test
+    fun `jev judging the site's name negative blocks the page and the rest of the site`() = runTest {
+        classifier.domainVerdict = { domain ->
+            if (domain == "situs-dewasa.test") verdict(ContentCategory.Pornografi, 0.85f, blocked = true) else null
+        }
+        val vm = viewModel()
+        assertFalse(vm.onPageStarted("https://situs-dewasa.test/a"))
+        assertEquals(BlockReason.DetectedSite, vm.state.value.blocked!!.reason)
+        assertTrue(family.incidents.single().first.siteWide)
+
+        vm.onCloseBlockPage()
+        assertTrue("next page opens on the block page", vm.onPageStarted("https://situs-dewasa.test/b"))
+        assertEquals(listOf("situs-dewasa.test"), classifier.domainCalls)
+        assertEquals(1, family.incidents.size)
+    }
+
+    @Test
+    fun `an image jev couldn't judge stays hidden and is asked about again by itself`() = runTest {
+        var answer = verdict(ContentCategory.Aman, 1f, blocked = false, source = VerdictSource.Unavailable)
+        classifier.imageVerdict = { answer }
+        val vm = viewModel()
+        val commands = commandsOf(vm)
+        val url = "https://gambar.test/"
+        vm.onPageStarted(url)
+        val image = PageImage("1", "https://cdn.test/foto.jpg", 800, 600)
+
+        vm.onImagesFound(url, listOf(image))
+        assertTrue("neither shown nor covered", commands.none { it is BrowserCommand.RevealImages || it is BrowserCommand.CoverImages })
+        assertFalse(vm.isBlockedImage(image.src))
+        vm.onImagesFound(url, listOf(image.copy(id = "2")))
+        assertEquals("waits for the retry, no second download", 1, downloads.size)
+
+        answer = verdict(ContentCategory.Aman, 0.9f, blocked = false)
+        advanceTimeBy(BrowserViewModel.IMAGE_RETRY_DELAYS_MS[0] + 1)
+        assertEquals(2, downloads.size)
+        assertTrue(BrowserCommand.RevealImages(listOf("1", "2")) in commands)
+    }
+
+    @Test
+    fun `an image jev never answers for stays hidden after the retries`() = runTest {
+        classifier.imageVerdict = { verdict(ContentCategory.Aman, 1f, blocked = false, source = VerdictSource.Unavailable) }
+        val vm = viewModel()
+        val commands = commandsOf(vm)
+        vm.onPageStarted("https://gambar.test/")
+        vm.onImagesFound("https://gambar.test/", listOf(PageImage("1", "https://cdn.test/foto.jpg", 800, 600)))
+        advanceTimeBy(60_000)
+        assertEquals(1 + BrowserViewModel.IMAGE_RETRY_DELAYS_MS.size, downloads.size)
+        assertTrue(commands.none { it is BrowserCommand.RevealImages || it is BrowserCommand.CoverImages })
+    }
+
+    @Test
+    fun `image checks keep a per-minute budget, the rest wait their turn`() = runTest {
+        val vm = viewModel()
+        val commands = commandsOf(vm)
+        val url = "https://galeri.test/"
+        vm.onPageStarted(url)
+        val max = BrowserViewModel.MAX_IMAGE_CHECKS_PER_MINUTE
+        vm.onImagesFound(url, (1..max + 2).map { PageImage("i$it", "https://cdn.test/$it.jpg", 300, 300) })
+        assertEquals(max, downloads.size)
+
+        now = now.plusSeconds(61)
+        advanceTimeBy(61_000)
+        assertEquals(max + 2, downloads.size)
+        val revealed = commands.filterIsInstance<BrowserCommand.RevealImages>().flatMap { it.ids }
+        assertEquals(max + 2, revealed.size)
+    }
+
+    @Test
+    fun `many harmful images on one page make one incident`() = runTest {
+        classifier.imageVerdict = { verdict(ContentCategory.Pornografi, 0.9f, blocked = true) }
+        val vm = viewModel()
+        val commands = commandsOf(vm)
+        val url = "https://hasil.test/"
+        vm.onPageStarted(url)
+        vm.onImagesFound(url, (1..5).map { PageImage("i$it", "https://cdn.test/$it.jpg", 300, 300) })
+        assertEquals(5, commands.filterIsInstance<BrowserCommand.CoverImages>().flatMap { it.ids }.size)
+        assertEquals(1, family.incidents.size)
+
+        vm.onPageStarted("https://hasil.test/2")
+        vm.onImagesFound("https://hasil.test/2", listOf(PageImage("x", "https://cdn.test/new.jpg", 300, 300)))
+        assertEquals("the next page reports again", 2, family.incidents.size)
     }
 }
 
@@ -317,5 +513,22 @@ internal class FakeFamily : FamilyRepository {
     override suspend fun decide(incidentId: String, decision: Decision): Result<Unit> = Result.success(Unit)
     override suspend fun screenshot(incidentId: String): ByteArray? = null
     override fun visits(childId: String?, since: Instant): Flow<List<Visit>> = flowOf(emptyList())
+    override suspend fun setAppBlocked(packageName: String, appName: String, blocked: Boolean): Result<Unit> = Result.success(Unit)
+    override fun appUsage(childId: String?, since: LocalDate): Flow<List<com.ayomancing.surfia.data.model.AppUsage>> = flowOf(emptyList())
+
+    /** Each addAppUsage call, in order. */
+    val appUsageAdded = mutableListOf<com.ayomancing.surfia.data.model.AppUsage>()
+    override suspend fun addAppUsage(
+        childId: String,
+        packageName: String,
+        appName: String,
+        day: LocalDate,
+        seconds: Long,
+        opened: Boolean,
+        at: Instant,
+    ): Result<Unit> {
+        appUsageAdded += com.ayomancing.surfia.data.model.AppUsage(childId, day, packageName, appName, seconds, if (opened) 1 else 0, at)
+        return Result.success(Unit)
+    }
     override suspend fun registerDevice(token: String, role: DeviceRole): Result<Unit> = Result.success(Unit)
 }

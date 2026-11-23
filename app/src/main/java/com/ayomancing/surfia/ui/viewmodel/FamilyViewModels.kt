@@ -1,5 +1,7 @@
 package com.ayomancing.surfia.ui.viewmodel
 
+import com.ayomancing.surfia.data.model.decisionTarget
+import com.ayomancing.surfia.data.model.sourceLabel
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import android.graphics.BitmapFactory
@@ -104,6 +106,27 @@ class LakukanTindakanViewModel(
         .mapLatest { id -> id?.let { loadImage(it) } }
         .stateIn(viewModelScope, WhileSubscribed, null)
 
+    /** Whether the app the incident came from is blocked already (no "Blokir aplikasi" then). */
+    val appBlocked: StateFlow<Boolean> = combine(incidentFlow, family.rules()) { found, rules ->
+        val pkg = found?.sourceApp
+        pkg != null && rules.any { it.isApp && it.blocked && it.domain == pkg }
+    }.stateIn(viewModelScope, WhileSubscribed, false)
+
+    /** Blocks the incident's app on the children's phones and records the decision as Blocked. */
+    fun blockApp(onDone: () -> Unit) {
+        val found = incident.value ?: return
+        val pkg = found.sourceApp?.takeIf { found.decisionTarget() == null } ?: return
+        viewModelScope.launch {
+            family.setAppBlocked(pkg, found.sourceLabel, blocked = true)
+                .onSuccess {
+                    family.decide(found.id, Decision.Blocked)
+                        .onSuccess { onDone() }
+                        .onFailure { say(it.message ?: "Gagal menyimpan keputusan.") }
+                }
+                .onFailure { say(it.message ?: "Gagal memblokir aplikasi.") }
+        }
+    }
+
     fun decide(decision: Decision, onDone: () -> Unit) {
         val id = incident.value?.id ?: return
         viewModelScope.launch {
@@ -148,6 +171,13 @@ class IzinBlokirViewModel(
 
     fun toggle(rule: SiteRule) {
         viewModelScope.launch {
+            if (rule.isApp) {
+                // App rules only block; "allowing" one removes it.
+                family.setAppBlocked(rule.domain, rule.label, blocked = !rule.isBlocked)
+                    .onSuccess { if (rule.isBlocked) say("${rule.label} tidak diblokir lagi.") }
+                    .onFailure { say(it.message ?: "Gagal mengubah aturan.") }
+                return@launch
+            }
             val category = ContentCategory.entries.firstOrNull { it.label == rule.category }
             family.setRule(rule.domain, !rule.isBlocked, category, RuleSource.Parent, path = rule.path)
                 .onFailure { say(it.message ?: "Gagal mengubah aturan.") }

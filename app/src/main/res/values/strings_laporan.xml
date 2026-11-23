@@ -10,4 +10,11 @@
     <string name="laporan_percent">%1$d%%</string>
     <!-- TalkBack, one bar of the daily chart; %1$s = day, %2$d = count -->
     <string name="laporan_day_value_cd">%1$s: %2$d</string>
+    <string name="laporan_apps_title">Aplikasi</string>
+    <string name="laporan_apps_hint">Waktu pemakaian di HP anak. Aplikasi yang diblokir berlaku untuk semua anak.</string>
+    <string name="laporan_apps_empty">Belum ada data aplikasi. Data muncul setelah anak memakai aplikasi di HP-nya selama Savior aktif.</string>
+    <!-- %1$d = number of detections -->
+    <string name="laporan_app_detections">%1$d kali konten negatif terdeteksi</string>
+    <string name="laporan_app_block">Blokir</string>
+    <string name="laporan_app_unblock">Buka blokir</string>
 </resources>

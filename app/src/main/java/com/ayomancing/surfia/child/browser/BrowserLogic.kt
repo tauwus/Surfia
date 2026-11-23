@@ -16,11 +16,25 @@ import java.time.Instant
 internal const val SEARCH_URL_PREFIX = "https://www.google.com/search?q="
 internal const val SAFE_SEARCH_PARAM = "safe=active"
 
-/** Only images at least this many pixels on each side are sent to the classifier. */
-internal const val MIN_CHECKED_IMAGE_SIDE = 200
+/**
+ * Images (natural size) whose short side is at least [MIN_CHECKED_IMAGE_SIDE] and long side at
+ * least [MIN_CHECKED_IMAGE_LONG_SIDE] are sent to the classifier; smaller ones (icons, logos,
+ * avatars) are shown once the page is safe. Search thumbnails are 100–190 px and video
+ * thumbnails as small as 135×76, so a 200 px rule let Google's thumbnails through unchecked.
+ */
+internal const val MIN_CHECKED_IMAGE_SIDE = 64
+internal const val MIN_CHECKED_IMAGE_LONG_SIDE = 100
 
-/** At most this many images are classified per page; larger images past the cap stay hidden. */
-internal const val MAX_IMAGE_CHECKS_PER_PAGE = 4
+/**
+ * Safety ceiling on images classified per page (endless pages); images past it stay hidden.
+ * The real pace is set by the page script, which reports a large image only when it comes near
+ * the screen, and by BrowserViewModel's per-minute budget.
+ */
+internal const val MAX_IMAGE_CHECKS_PER_PAGE = 200
+
+/** Key for remembering an image source: long `data:` URIs are shortened to a fingerprint. */
+internal fun imageKey(src: String): String =
+    if (src.length <= 2048) src else "${src.length}:${src.hashCode()}:${src.takeLast(64)}"
 
 /** The same URL is not classified or logged again within this window. */
 internal val RECLASSIFY_WINDOW: Duration = Duration.ofSeconds(60)
@@ -155,7 +169,7 @@ internal data class ImagePlan(
 )
 
 internal fun isSmallImage(image: PageImage, minSide: Int = MIN_CHECKED_IMAGE_SIDE): Boolean =
-    image.width < minSide || image.height < minSide
+    minOf(image.width, image.height) < minSide || maxOf(image.width, image.height) < MIN_CHECKED_IMAGE_LONG_SIDE
 
 /** SVGs are drawings (logos, icons) and can't be decoded for the classifier, so they're treated like small images. */
 internal fun isVectorImage(src: String): Boolean {
@@ -170,9 +184,11 @@ internal fun isFetchable(src: String): Boolean {
 }
 
 /**
- * The image selection rule: images below [minSide] px on either side (or SVGs) are shown once
- * the page is safe; larger ones are classified, at most [maxChecks] new sources per page
- * ([checksUsed] already spent); known sources reuse their earlier result.
+ * The image selection rule: a source judged harmful before is covered whatever its size (also
+ * when it failed to load because Surfia refused it: the page script reports it with size 0);
+ * small images ([isSmallImage]) and SVGs are shown once the page is safe; larger
+ * ones are classified, at most [maxChecks] new sources per page ([checksUsed] already spent);
+ * known sources reuse their earlier result.
  */
 internal fun planImages(
     images: List<PageImage>,
@@ -190,9 +206,11 @@ internal fun planImages(
     var used = checksUsed
     for (image in images) {
         val src = image.src
+        val status = statusOf(src)
         when {
+            status == ImageCheck.Blocked -> cover += image.id
             isVectorImage(src) || isSmallImage(image, minSide) -> whenSafe += image.id
-            else -> when (statusOf(src)) {
+            else -> when (status) {
                 ImageCheck.Safe -> reveal += image.id
                 ImageCheck.Blocked -> cover += image.id
                 ImageCheck.Checking -> waiting.getOrPut(src) { mutableListOf() } += image.id

@@ -103,6 +103,8 @@ fun LakukanTindakanScreen(
     evidence: ImageBitmap? = null,
     /** What the decision covers: the page, the whole site, or (content in an app) nothing. */
     scope: DecisionScope = DecisionScope.Page,
+    /** Content in an app: blocks the whole app on the children's phones. Null hides the button. */
+    onBlockApp: (() -> Unit)? = null,
 ) {
     BoxWithConstraints(
         modifier
@@ -138,6 +140,13 @@ fun LakukanTindakanScreen(
                     color = SurfiaTheme.colors.blocked.main,
                     onClick = onBlockAccess,
                 )
+                if (scope == DecisionScope.App && onBlockApp != null) {
+                    ActionButton(
+                        text = stringResource(R.string.tindakan_block_whole_app, domain),
+                        color = SurfiaTheme.colors.blocked.onContainer,
+                        onClick = onBlockApp,
+                    )
+                }
                 ActionButton(
                     text = stringResource(
                         when (scope) {
@@ -157,7 +166,8 @@ fun LakukanTindakanScreen(
                     when (scope) {
                         DecisionScope.Page -> R.string.tindakan_scope_page
                         DecisionScope.Site -> R.string.tindakan_scope_site
-                        DecisionScope.App -> R.string.tindakan_scope_app
+                        DecisionScope.App ->
+                            if (onBlockApp != null) R.string.tindakan_scope_app_block else R.string.tindakan_scope_app
                     },
                 ),
                 style = MaterialTheme.typography.labelMedium.copy(lineHeight = 16.sp),

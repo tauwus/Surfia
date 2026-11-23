@@ -1,5 +1,6 @@
 package com.ayomancing.surfia.di
 
+import com.ayomancing.surfia.data.PasswordResetRequests
 import android.content.Context
 import com.ayomancing.surfia.classifier.ContentClassifier
 import com.ayomancing.surfia.BuildConfig
@@ -50,6 +51,7 @@ private class DefaultAppContainer(
     override val classifier: ContentClassifier = SurfiaContentClassifier(
         remote = remote,
         rules = family.rules().stateIn(scope, SharingStarted.Eagerly, emptyList()),
+        onRemoteFailure = { if (BuildConfig.DEBUG) android.util.Log.d("SurfiaClassifier", "Jev call failed: $it") },
     )
 }
 
@@ -64,7 +66,7 @@ private fun firebaseContainer(context: Context): AppContainer {
     val api = BuildConfig.SURFIA_API_URL.takeIf { it.isNotBlank() }?.let { url ->
         SurfiaApi(url) { firebaseAuth.currentUser?.getIdToken(false)?.await()?.token }
     }
-    val auth = FirebaseAuthRepository(firebaseAuth, firestore, api)
+    val auth = FirebaseAuthRepository(firebaseAuth, firestore, api, PasswordResetRequests(context))
     // Screens and the child-side protection read Room; Firestore syncs into it.
     val family = CachedFamilyRepository(
         remote = FirestoreFamilyRepository(auth, firestore, api),

@@ -4,12 +4,13 @@ import java.net.URI
 import java.net.URLDecoder
 
 /**
- * A link from a Firebase Auth email, `https://<host>/auth/action?mode=…&oobCode=…&apiKey=…&lang=…`.
- * The host is Surfia's own (Templates → "Customize action URL" in the Firebase console), so Android
- * App Links open it in the app ([com.ayomancing.surfia.MainActivity]).
+ * A link from a Surfia email, `https://<host>/auth/action?mode=…&oobCode=…&apiKey=…&lang=…`. The
+ * Worker sends these emails on Surfia's own host, so Android App Links open them in the app
+ * ([com.ayomancing.surfia.EmailLinkActivity]), which keeps a link only when this phone is the one in
+ * the process ([EmailLinkRouter]) and otherwise opens [webPage] in the browser.
  *
- * The same action URL serves every Firebase email: "verifyEmail" and "resetPassword" are handled
- * in the app; the others (email change, recovery) are opened on Firebase's own action page.
+ * "verifyEmail" and "resetPassword" can be handled in the app; the Worker's page handles them in a
+ * browser, and forwards the other modes (email change, recovery) to Firebase's own page.
  */
 data class EmailActionLink(
     val mode: String,
@@ -20,12 +21,15 @@ data class EmailActionLink(
     val isVerifyEmail: Boolean get() = mode == MODE_VERIFY_EMAIL
     val isResetPassword: Boolean get() = mode == MODE_RESET_PASSWORD
 
-    /** Firebase's own page for this link, e.g. for a password reset. */
-    fun firebaseActionPage(projectId: String): String =
-        "https://$projectId.firebaseapp.com/__/auth/action?$query"
+    /**
+     * Surfia's web page for this link, on a path App Links don't open in the app, so the browser
+     * shows it instead of sending it back here.
+     */
+    fun webPage(host: String): String = "https://$host$WEB_PATH?$query"
 
     companion object {
         const val PATH = "/auth/action"
+        const val WEB_PATH = "/auth/web"
         const val MODE_VERIFY_EMAIL = "verifyEmail"
         const val MODE_RESET_PASSWORD = "resetPassword"
 

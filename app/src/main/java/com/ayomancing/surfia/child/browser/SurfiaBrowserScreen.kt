@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -72,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ayomancing.surfia.R
+import com.ayomancing.surfia.ui.screens.child.BlockReason
 import com.ayomancing.surfia.ui.screens.child.ContentBlockedScreen
 import com.ayomancing.surfia.ui.theme.StatusColors
 import com.ayomancing.surfia.ui.theme.SurfiaTheme
@@ -117,10 +119,16 @@ fun SurfiaBrowserScreen(
         onDispose { viewModel.setScreenshotSource(null) }
     }
 
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     LaunchedEffect(webView) {
         viewModel.commands.collect { command ->
             when (command) {
-                is BrowserCommand.Load -> webView.loadUrl(command.url)
+                is BrowserCommand.Load -> {
+                    keyboard?.hide()
+                    focusManager.clearFocus(force = true)
+                    webView.loadUrl(command.url)
+                }
                 BrowserCommand.GoBack -> webView.goBackOrBlank()
                 BrowserCommand.MarkPageSafe -> webView.evaluateJavascript(BrowserScripts.markSafe, null)
                 is BrowserCommand.RevealImages -> webView.evaluateJavascript(BrowserScripts.reveal(command.ids), null)
@@ -130,8 +138,13 @@ fun SurfiaBrowserScreen(
     }
 
     val isBlocked = state.blocked != null
+    var webViewInUse by rememberSaveable { mutableStateOf(false) }
+    if (state.url.isNotBlank()) webViewInUse = true
     LaunchedEffect(webView, isBlocked) {
         if (isBlocked) {
+            // Nothing to type on the block page.
+            keyboard?.hide()
+            focusManager.clearFocus(force = true)
             webView.stopLoading()
             webView.evaluateJavascript(BrowserScripts.blockPage, null)
         }
@@ -172,7 +185,9 @@ fun SurfiaBrowserScreen(
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
             ) {
-                key(webView) {
+                // On the A52s an attached WebView that hadn't loaded a page yet left the top bar
+                // undrawn, so the WebView only joins the screen once there is a page to show.
+                if (state.url.isNotBlank() || webViewInUse) key(webView) {
                     AndroidView(
                         factory = { webView },
                         modifier = Modifier.fillMaxSize(),
@@ -194,6 +209,7 @@ fun SurfiaBrowserScreen(
         if (isBlocked) {
             ContentBlockedScreen(
                 onClose = viewModel::onCloseBlockPage,
+                reason = state.blocked?.reason ?: BlockReason.DetectedPage,
                 modifier = Modifier
                     .fillMaxSize()
                     .blockTouchesBelow(),
@@ -261,6 +277,7 @@ private fun AddressField(
     modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     var focused by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf(TextFieldValue(displayUrl(url))) }
     LaunchedEffect(url, focused) {
@@ -302,8 +319,12 @@ private fun AddressField(
             ),
             keyboardActions = KeyboardActions(
                 onGo = {
-                    onSubmit(text.text)
-                    focusManager.clearFocus()
+                    val typed = text.text
+                    onSubmit(typed)
+                    keyboard?.hide()
+                    focusManager.clearFocus(force = true)
+                    // Shown until the page's own address arrives.
+                    text = TextFieldValue(displayUrl(typed.trim()))
                 },
             ),
             modifier = Modifier

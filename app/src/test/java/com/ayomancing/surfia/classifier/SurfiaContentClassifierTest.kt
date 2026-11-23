@@ -273,13 +273,13 @@ class SurfiaContentClassifierTest {
     }
 
     @Test
-    fun imageRemoteErrorIsSafe() = runTest {
+    fun imageRemoteErrorIsUnavailableNotSafe() = runTest {
         val remote = FakeRemote(error = IOException("offline"))
 
         val verdict = classifier(remote).classifyImage("https://a.com", byteArrayOf(9), ImageFormat.Jpeg)
 
         assertFalse(verdict.blocked)
-        assertEquals(VerdictSource.Keyword, verdict.source)
+        assertEquals("nothing was judged", VerdictSource.Unavailable, verdict.source)
     }
 
     companion object {

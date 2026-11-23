@@ -13,6 +13,9 @@
     <string name="tindakan_block_app">Tetap blokir</string>
     <string name="tindakan_allow_app">Izinkan kali ini</string>
     <string name="tindakan_scope_app">Konten lain di aplikasi ini tetap diperiksa Surfia.</string>
+    <!-- %1$s = app name -->
+    <string name="tindakan_block_whole_app">Blokir aplikasi %1$s</string>
+    <string name="tindakan_scope_app_block">Konten lain di aplikasi ini tetap diperiksa Surfia. Blokir aplikasi menutup aplikasi ini di HP semua anak.</string>
     <!-- %1$s = category label -->
     <string name="tindakan_category">Kategori: %1$s</string>
     <string name="tindakan_evidence">Bukti layar dari perangkat anak</string>

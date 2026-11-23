@@ -70,9 +70,13 @@ data class SiteRule(
     val isBlocked: Boolean,
     /** "" for the whole site; otherwise the one page this rule covers. */
     val path: String = "",
+    /** Set for a blocked app: its name; [domain] is then the package name. */
+    val appName: String? = null,
 ) {
-    /** "contoh.com" or "contoh.com/halaman". */
-    val label: String get() = if (path.isEmpty() || path == "/") domain else domain + path
+    val isApp: Boolean get() = appName != null
+
+    /** "contoh.com", "contoh.com/halaman" or the app's name. */
+    val label: String get() = appName ?: if (path.isEmpty() || path == "/") domain else domain + path
 }
 
 /** Filter tabs, in order: "Semua", "Diizinkan", "Diblokir". */
@@ -433,14 +437,14 @@ private fun RuleRow(rule: SiteRule, shape: Shape, showDivider: Boolean, onToggle
             if (rule.isBlocked) {
                 RuleActionButton(
                     text = stringResource(R.string.izin_blokir_action_allow),
-                    description = stringResource(R.string.izin_blokir_action_allow_cd, rule.domain),
+                    description = stringResource(R.string.izin_blokir_action_allow_cd, rule.label),
                     color = AllowGreen,
                     onClick = onToggle,
                 )
             } else {
                 RuleActionButton(
                     text = stringResource(R.string.izin_blokir_action_block),
-                    description = stringResource(R.string.izin_blokir_action_block_cd, rule.domain),
+                    description = stringResource(R.string.izin_blokir_action_block_cd, rule.label),
                     color = colors.blocked.onContainer,
                     onClick = onToggle,
                 )

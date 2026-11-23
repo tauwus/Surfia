@@ -72,6 +72,9 @@ enum class BlockReason {
 
     /** Surfia found negative content on screen in an app; an incident went to the parent. */
     DetectedApp,
+
+    /** An app the parent blocked (Laporan → Aplikasi, or a decision on an app incident). */
+    ParentApp,
 }
 
 /** Figma's page color behind the waves (#FFF3F4); the theme has no token for it. */
@@ -141,6 +144,7 @@ fun ContentBlockedScreen(
                             BlockReason.DetectedPage -> R.string.blocked_message_detected
                             BlockReason.DetectedSite -> R.string.blocked_message_site
                             BlockReason.DetectedApp -> R.string.blocked_message_app
+                            BlockReason.ParentApp -> R.string.blocked_message_parent_app
                         },
                     ),
                     style = MaterialTheme.typography.bodyLarge.copy(

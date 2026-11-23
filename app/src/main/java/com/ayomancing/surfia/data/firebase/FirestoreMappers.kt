@@ -1,5 +1,6 @@
 package com.ayomancing.surfia.data.firebase
 
+import com.ayomancing.surfia.data.model.AppUsage
 import com.ayomancing.surfia.data.model.BlockRule
 import com.ayomancing.surfia.data.model.Child
 import com.ayomancing.surfia.data.model.ContentCategory
@@ -9,6 +10,7 @@ import com.ayomancing.surfia.data.model.DeviceRole
 import com.ayomancing.surfia.data.model.Gender
 import com.ayomancing.surfia.data.model.Incident
 import com.ayomancing.surfia.data.model.ParentAccount
+import com.ayomancing.surfia.data.model.RuleKind
 import com.ayomancing.surfia.data.model.RuleSource
 import com.ayomancing.surfia.data.model.Visit
 import com.ayomancing.surfia.data.model.normalizeDomain
@@ -32,6 +34,7 @@ internal object Fs {
     const val INCIDENTS = "incidents"
     const val VISITS = "visits"
     const val DEVICES = "devices"
+    const val APP_USAGE = "appUsage"
 
     const val NAME = "name"
     const val EMAIL = "email"
@@ -61,6 +64,14 @@ internal object Fs {
     const val DECIDED_AT = "decidedAt"
     const val TITLE = "title"
     const val ROLE = "role"
+    const val RULE_KIND = "kind"
+    const val APP_NAME = "appName"
+    const val SOURCE_APP_NAME = "sourceAppName"
+    const val PACKAGE_NAME = "packageName"
+    const val DAY = "day"
+    const val SECONDS = "seconds"
+    const val OPENS = "opens"
+    const val LAST_USED_AT = "lastUsedAt"
 }
 
 /** Where an incident's screenshot lives, relative to `families/{uid}` (stored in `screenshotPath`). */
@@ -141,15 +152,22 @@ internal fun ruleFromMap(id: String, data: Map<String, Any?>): BlockRule = Block
     source = RuleSource.fromId(data[Fs.SOURCE] as? String),
     updatedAt = instantFrom(data[Fs.UPDATED_AT]) ?: Instant.EPOCH,
     path = data.stringOrNull(Fs.PATH).orEmpty(),
+    kind = RuleKind.fromId(data[Fs.RULE_KIND] as? String),
+    appName = data.stringOrNull(Fs.APP_NAME),
 )
 
-/** [domain] must already be normalized; the document id is [com.ayomancing.surfia.data.model.ruleKey]. */
+/**
+ * [domain] must already be normalized (a package name for an app rule); the document id is
+ * [com.ayomancing.surfia.data.model.ruleKey] or [com.ayomancing.surfia.data.model.appRuleKey].
+ */
 internal fun ruleToMap(
     domain: String,
     blocked: Boolean,
     category: ContentCategory?,
     source: RuleSource,
     path: String = "",
+    kind: RuleKind = RuleKind.Site,
+    appName: String? = null,
 ): Map<String, Any?> =
     mapOf(
         Fs.DOMAIN to domain,
@@ -157,6 +175,8 @@ internal fun ruleToMap(
         Fs.BLOCKED to blocked,
         Fs.CATEGORY to category?.id,
         Fs.SOURCE to source.id,
+        Fs.RULE_KIND to kind.id,
+        Fs.APP_NAME to appName,
     )
 
 // ---- incidents --------------------------------------------------------------------------------
@@ -175,6 +195,7 @@ internal fun incidentFromMap(id: String, data: Map<String, Any?>): Incident = In
     createdAt = instantFrom(data[Fs.CREATED_AT]) ?: Instant.EPOCH,
     decision = Decision.fromId(data[Fs.DECISION] as? String),
     siteWide = data[Fs.SITE_WIDE] == true,
+    sourceAppName = data.stringOrNull(Fs.SOURCE_APP_NAME),
 )
 
 /**
@@ -194,6 +215,7 @@ internal fun newIncidentToMap(incident: Incident): Map<String, Any?> = mapOf(
     Fs.DECISION to Decision.Pending.id,
     Fs.DECIDED_AT to null,
     Fs.SITE_WIDE to incident.siteWide,
+    Fs.SOURCE_APP_NAME to incident.sourceAppName,
 )
 
 // ---- visits -----------------------------------------------------------------------------------
@@ -221,6 +243,22 @@ internal fun visitToMap(visit: Visit): Map<String, Any?> = mapOf(
     Fs.SOURCE_APP to visit.sourceApp,
     Fs.CREATED_AT to visit.createdAt.toTimestamp(),
 )
+
+// ---- appUsage ---------------------------------------------------------------------------------
+
+internal fun appUsageFromMap(id: String, data: Map<String, Any?>): AppUsage? {
+    val day = parseBirthDate(data[Fs.DAY]) ?: return null
+    val packageName = data.stringOrNull(Fs.PACKAGE_NAME) ?: return null
+    return AppUsage(
+        childId = data.string(Fs.CHILD_ID),
+        day = day,
+        packageName = packageName,
+        appName = data.stringOrNull(Fs.APP_NAME) ?: packageName,
+        seconds = (data[Fs.SECONDS] as? Number)?.toLong()?.coerceAtLeast(0) ?: 0,
+        opens = (data[Fs.OPENS] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
+        lastUsedAt = instantFrom(data[Fs.LAST_USED_AT]) ?: Instant.EPOCH,
+    )
+}
 
 // ---- devices ----------------------------------------------------------------------------------
 

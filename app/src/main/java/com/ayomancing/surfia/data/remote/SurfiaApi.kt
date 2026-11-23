@@ -17,8 +17,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Client of the Surfia Cloudflare Worker (worker/, see docs/ARCHITECTURE.md). Every call sends
- * the signed-in user's Firebase ID token as `Authorization: Bearer`.
+ * Client of the Surfia Cloudflare Worker (worker/, see docs/ARCHITECTURE.md). Calls send the
+ * signed-in user's Firebase ID token as `Authorization: Bearer` (except `signedIn = false`).
  *
  * [baseUrl] is e.g. `https://surfia-api.<account>.workers.dev` (from local.properties,
  * `surfia.apiUrl`). [idToken] returns the current token, or null when signed out.
@@ -30,13 +30,15 @@ class SurfiaApi(
     /**
      * POSTs [body] as JSON and returns the JSON object answer; throws [SurfiaApiException] on API
      * errors. [readTimeoutMs] defaults to the classifier's budget; slower endpoints pass more.
+     * [signedIn] false sends no token, for the few endpoints a signed-out user calls.
      */
     suspend fun post(
         path: String,
         body: Map<String, Any?> = emptyMap(),
         readTimeoutMs: Int = READ_TIMEOUT_MS,
+        signedIn: Boolean = true,
     ): JsonObject {
-        val token = idToken() ?: throw SurfiaApiException("unauthenticated", "Masuk terlebih dahulu.")
+        val token = if (signedIn) idToken() ?: throw SurfiaApiException("unauthenticated", "Masuk terlebih dahulu.") else null
         val payload = toJson(body).toString().toByteArray(Charsets.UTF_8)
         return withContext(Dispatchers.IO) {
             val connection = (URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
@@ -44,7 +46,7 @@ class SurfiaApi(
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = readTimeoutMs
                 doOutput = true
-                setRequestProperty("Authorization", "Bearer $token")
+                if (token != null) setRequestProperty("Authorization", "Bearer $token")
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 setRequestProperty("Accept", "application/json")
                 setFixedLengthStreamingMode(payload.size)

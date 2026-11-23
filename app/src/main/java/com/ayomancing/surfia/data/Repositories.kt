@@ -1,5 +1,6 @@
 package com.ayomancing.surfia.data
 
+import com.ayomancing.surfia.data.model.AppUsage
 import com.ayomancing.surfia.data.model.BlockRule
 import com.ayomancing.surfia.data.model.Child
 import com.ayomancing.surfia.data.model.ContentCategory
@@ -102,6 +103,12 @@ interface FamilyRepository {
     ): Result<Unit>
     suspend fun deleteRule(domain: String, path: String = ""): Result<Unit>
 
+    /**
+     * Blocks the app [packageName] on every child's phone ([com.ayomancing.surfia.data.model.RuleKind.App]),
+     * or unblocks it by deleting that rule. [appName] is stored for the parent to read.
+     */
+    suspend fun setAppBlocked(packageName: String, appName: String, blocked: Boolean): Result<Unit>
+
     /** Newest first. */
     fun incidents(): Flow<List<Incident>>
     fun incident(id: String): Flow<Incident?>
@@ -125,6 +132,23 @@ interface FamilyRepository {
     /** Visits since [since], for one child or all ([childId] null), newest first. */
     fun visits(childId: String?, since: Instant): Flow<List<Visit>>
     suspend fun logVisit(visit: Visit): Result<Unit>
+
+    /** App use from [since] (a day, inclusive), for one child or all ([childId] null), newest day first. */
+    fun appUsage(childId: String?, since: LocalDate): Flow<List<AppUsage>>
+
+    /**
+     * The child's phone adds [seconds] in [packageName] to that app's total of [day] (and one
+     * open when [opened]); [at] is the latest moment of use.
+     */
+    suspend fun addAppUsage(
+        childId: String,
+        packageName: String,
+        appName: String,
+        day: LocalDate,
+        seconds: Long,
+        opened: Boolean,
+        at: Instant,
+    ): Result<Unit>
 
     /** Stores this device's FCM token with its role, so the right devices get notified. */
     suspend fun registerDevice(token: String, role: DeviceRole): Result<Unit>

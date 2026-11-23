@@ -47,9 +47,28 @@ const TEXT_INSTRUCTIONS =
 
 const IMAGE_INSTRUCTIONS =
   "Which category best describes the image in `image`, for a parental-control filter protecting " +
-  "children in Indonesia? `url` is the page or app where the image was shown, when it is known. " +
-  "Choose a negative category only when the image itself is pornographic, promotes gambling or " +
-  "shows violence.";
+  "children under 13 in Indonesia? `url` is the page or app where the image was shown, when it " +
+  "is known. Judge what the image shows, photo or drawing alike. Sexual or intimate scenes are " +
+  "pornografi for a child even when nobody is naked and even on a health or education site.";
+
+/**
+ * Criteria for images: stricter than for text. Text about sex education is fine for a child,
+ * but a photo of a couple in bed is not, so intimate and suggestive pictures count as pornografi.
+ */
+const IMAGE_CRITERIA: Record<Category, string> = {
+  ...CRITERIA,
+  aman:
+    "Safe for a child: people, families and children in everyday situations (also at the beach " +
+    "or a swimming pool in ordinary swimwear), babies, friends hugging, school, news photos, " +
+    "food, nature, products, logos, text, maps, games, sports and medical or anatomy diagrams " +
+    "without sexual context.",
+  pornografi:
+    "Sexual or suggestive content (18+): nudity or partial nudity, exposed breasts, buttocks or " +
+    "genitals, lingerie or underwear shown sexually, sexual acts or poses, couples in bed or " +
+    "under a blanket, couples undressed or embracing intimately, passionate or sensual kissing, " +
+    "erotic or seductive poses, sex toys, porn thumbnails, hentai, or drawings and cartoons of " +
+    "any of these.",
+};
 
 const DOMAIN_INSTRUCTIONS =
   "`domain` is the address of a website a child in Indonesia is opening; its page has not been " +
@@ -116,7 +135,7 @@ export async function classifyImageWithJev(
     model: JEV_MODEL,
     state,
     assets: { [ref]: { type: "image", format, data_base64: imageBase64 } },
-    questions: { kategori: choiceQuestion(IMAGE_INSTRUCTIONS) },
+    questions: { kategori: choiceQuestion(IMAGE_INSTRUCTIONS, IMAGE_CRITERIA) },
   };
   return parseClassification(await post(apiKey, body, true));
 }
@@ -131,8 +150,8 @@ export async function classifyDomainWithJev(apiKey: string, domain: string): Pro
   return parseClassification(await post(apiKey, body, false));
 }
 
-function choiceQuestion(instructions: string) {
-  return { type: "choice", instructions, criteria: CRITERIA };
+function choiceQuestion(instructions: string, criteria: Record<Category, string> = CRITERIA) {
+  return { type: "choice", instructions, criteria };
 }
 
 async function post(apiKey: string, payload: unknown, images: boolean): Promise<unknown> {

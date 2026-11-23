@@ -344,15 +344,19 @@ Perintah lain di `worker/`:
 
 ### 3.8 Email verifikasi dari domain surfia.my.id
 
-Template email Firebase tidak bisa diedit, jadi **Surfia mengirim email verifikasinya sendiri**:
+Template email Firebase tidak bisa diedit, dan action URL-nya juga tidak bisa diganti di Console (muncul *An error occurred updating action URL*). Jadi **Surfia mengirim email verifikasi dan email reset kata sandinya sendiri**:
 1. Aplikasi meminta Worker (`POST /v1/auth/send-verification`).
 2. Worker meminta Firebase membuat kode verifikasi tanpa mengirim email.
 3. Worker mengirim email bertampilan Surfia lewat **Resend**, dari `noreply@surfia.my.id`.
 
 Hasil akhirnya:
-- Link di email berbentuk `https://api.surfia.my.id/auth/action?mode=verifyEmail&oobCode=…`.
-- Di HP yang sudah memasang Surfia, mengetuk link itu **langsung membuka aplikasi**, bukan browser (Android App Links). Aplikasi menerapkan kodenya, lalu layar Verifikasi Email lanjut sendiri.
-- Di komputer atau HP tanpa Surfia, link itu dibuka Worker dan diteruskan ke halaman Firebase, yang tetap memverifikasi email-nya.
+- Link di email berbentuk `https://surfia.my.id/auth/action?mode=verifyEmail&oobCode=…` (verifikasi) atau `…?mode=resetPassword&oobCode=…` (reset kata sandi, lewat `POST /v1/auth/send-password-reset`, tanpa login).
+- Untuk reset, Worker selalu menjawab "terkirim", juga untuk email yang tidak terdaftar, supaya tidak bisa dipakai mengecek email siapa yang punya akun. Batasnya 1 email per menit dan 5 per jam per alamat, serta 10 per jam per IP.
+- Link hanya dibuka di aplikasi kalau HP itu **memang yang sedang dalam proses** (Android App Links, lalu `EmailLinkActivity` memutuskan):
+  - verifikasi: ada akun yang sedang masuk di HP itu dan email-nya belum terverifikasi. Layar Verifikasi Email lalu lanjut sendiri;
+  - reset kata sandi: reset diminta dari HP itu dalam 1 jam terakhir.
+  Di HP lain (HP kedua, HP anak), aplikasi tidak terbuka. Link diteruskan ke browser lewat `https://surfia.my.id/auth/web?...` (path yang tidak diklaim App Links, jadi tidak kembali ke aplikasi).
+- Di browser (komputer, HP tanpa Surfia, atau HP lain), Worker menampilkan **halaman Surfia sendiri** (`worker/src/actionPage.ts`), bukan halaman Firebase: verifikasi dengan satu ketukan, atau form kata sandi baru, lengkap dengan keadaan link kedaluwarsa (bisa minta link reset baru) dan gangguan jaringan. Kode baru dipakai setelah pengguna mengetuk tombol, karena pemindai email ikut membuka link. Mode lain (ganti email, pemulihan) masih diteruskan ke halaman Firebase.
 - Selama Resend belum siap (key belum dipasang atau domain belum terverifikasi), aplikasi otomatis memakai email bawaan Firebase. Jadi pendaftaran tidak pernah macet.
 
 Semuanya gratis. Paket gratis Resend memberi 3.000 email per bulan, maksimal 100 per hari. Worker membatasi 1 email per menit dan 5 per jam per akun.
@@ -399,24 +403,24 @@ Pengirim dan host link diatur di `worker/wrangler.toml` (bukan rahasia):
 
 ```toml
 EMAIL_FROM = "Surfia <noreply@surfia.my.id>"
-EMAIL_LINK_HOST = "api.surfia.my.id"
+EMAIL_LINK_HOST = "surfia.my.id"
 ```
 
 Ubah lalu `npm run deploy` kalau mau mengganti nama pengirim.
 
-Tampilan email-nya ada di `worker/src/verificationEmail.ts` (`verificationHtml` dan `verificationText`).
+Tampilan email-nya ada di `worker/src/verificationEmail.ts` (`verificationHtml`, `verificationText`) dan `worker/src/passwordResetEmail.ts` (`passwordResetHtml`, `passwordResetText`).
 
 **Template Firebase tidak perlu diubah sama sekali.** Email bawaan Firebase hanya dipakai sebagai cadangan.
 
 #### d. Aplikasi
 
-Aplikasi otomatis memakai host dari `surfia.apiUrl` di `local.properties` (langkah 4.1), yaitu `api.surfia.my.id`. Kalau link email memakai host lain, tambahkan di `local.properties`:
+Host link diatur di `local.properties` dan harus sama dengan `EMAIL_LINK_HOST` di Worker:
 
 ```
 surfia.linkHost=surfia.my.id
 ```
 
-Host itu juga harus mengarah ke Worker (tambahkan sebagai custom domain di langkah prasyarat). Saat ini `surfia.my.id` tanpa `api.` **belum punya record DNS**, jadi tetap pakai `api.surfia.my.id`.
+Tanpa baris itu, aplikasi memakai host dari `surfia.apiUrl` (`api.surfia.my.id`). Host link harus mengarah ke Worker (custom domain di langkah prasyarat); `surfia.my.id` dan `api.surfia.my.id` sudah keduanya.
 
 #### e. Cek di HP
 

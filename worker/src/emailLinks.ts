@@ -1,15 +1,13 @@
 import type { Env } from "./env";
 
 /*
- * Links in Firebase Auth emails (verification, password reset, email change) point here instead of
- * firebaseapp.com: Firebase console → Authentication → Templates → "Customize action URL" set to
- * https://<this host>/auth/action. See docs/SETUP.md.
+ * Links in Surfia's emails (verification, password reset) point to https://<EMAIL_LINK_HOST>/auth/action.
  *
- * On an Android phone with Surfia installed, Android App Links open the app directly with the link
- * (verified through /.well-known/assetlinks.json below) and the app applies the code itself. This
- * Worker only sees the link when that didn't happen (a computer, no app, or a browser that ignored
- * App Links). It then forwards to Firebase's own action page, which does the work. The code is
- * never applied here on GET: mail scanners open links before the user does.
+ * On an Android phone with Surfia installed, Android App Links open the app (verified through
+ * /.well-known/assetlinks.json below), and the app decides whether this phone is the one in the
+ * process; if not, it opens the same link on /auth/web in the browser. Elsewhere the browser shows
+ * Surfia's own page (actionPage.ts). Only other modes (email change, recovery) are forwarded to
+ * Firebase's action page. The code is never used on GET: mail scanners open links before the user does.
  */
 
 export const ACTION_PATH = "/auth/action";

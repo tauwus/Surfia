@@ -10,6 +10,7 @@ class FakeFamilyDao : FamilyDao {
     val ruleRows = MutableStateFlow<List<RuleEntity>>(emptyList())
     val incidentRows = MutableStateFlow<List<IncidentEntity>>(emptyList())
     val visitRows = MutableStateFlow<List<VisitEntity>>(emptyList())
+    val appUsageRows = MutableStateFlow<List<AppUsageEntity>>(emptyList())
     var owner: String? = null
 
     override fun children(): Flow<List<ChildEntity>> = childRows.map { rows -> rows.sortedBy { it.position } }
@@ -45,6 +46,17 @@ class FakeFamilyDao : FamilyDao {
     }
     override suspend fun clearVisits() {
         visitRows.value = emptyList()
+    }
+
+    override fun appUsage(childId: String?, sinceDay: Long): Flow<List<AppUsageEntity>> = appUsageRows.map { rows ->
+        rows.filter { it.dayEpoch >= sinceDay && (childId == null || it.childId == childId) }
+            .sortedWith(compareByDescending<AppUsageEntity> { it.dayEpoch }.thenByDescending { it.seconds })
+    }
+    override suspend fun upsertAppUsage(rows: List<AppUsageEntity>) {
+        appUsageRows.value = appUsageRows.value.filterNot { old -> rows.any { it.id == old.id } } + rows
+    }
+    override suspend fun clearAppUsage() {
+        appUsageRows.value = emptyList()
     }
 
     override suspend fun ownerUid(): String? = owner

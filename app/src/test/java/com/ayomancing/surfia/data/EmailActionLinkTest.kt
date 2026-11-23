@@ -26,14 +26,13 @@ class EmailActionLinkTest {
     }
 
     @Test
-    fun keepsOtherModesForFirebasesPage() {
+    fun webPageKeepsTheQueryOnAPathTheAppDoesNotClaim() {
         val link = EmailActionLink.parse("https://api.surfia.my.id/auth/action?mode=recoverEmail&oobCode=x&apiKey=k", host)!!
         assertFalse(link.isVerifyEmail)
         assertFalse(link.isResetPassword)
-        assertEquals(
-            "https://surfia-app.firebaseapp.com/__/auth/action?mode=recoverEmail&oobCode=x&apiKey=k",
-            link.firebaseActionPage("surfia-app"),
-        )
+        assertEquals("https://api.surfia.my.id/auth/web?mode=recoverEmail&oobCode=x&apiKey=k", link.webPage(host))
+        // The web page must not parse as an app link, or the browser hand-off would come back.
+        assertNull(EmailActionLink.parse(link.webPage(host), host))
     }
 
     @Test

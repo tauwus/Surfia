@@ -1,5 +1,6 @@
 package com.ayomancing.surfia.data.local
 
+import com.ayomancing.surfia.data.model.AppUsage
 import com.ayomancing.surfia.data.model.BlockRule
 import com.ayomancing.surfia.data.model.Child
 import com.ayomancing.surfia.data.model.ContentCategory
@@ -7,6 +8,7 @@ import com.ayomancing.surfia.data.model.ContentKind
 import com.ayomancing.surfia.data.model.Decision
 import com.ayomancing.surfia.data.model.Gender
 import com.ayomancing.surfia.data.model.Incident
+import com.ayomancing.surfia.data.model.RuleKind
 import com.ayomancing.surfia.data.model.RuleSource
 import com.ayomancing.surfia.data.model.Visit
 import java.time.Instant
@@ -43,6 +45,8 @@ fun BlockRule.toEntity() = RuleEntity(
     category = category?.id,
     source = source.id,
     updatedAt = updatedAt.toEpochMilli(),
+    kind = kind.id,
+    appName = appName,
 )
 
 fun RuleEntity.toRule() = BlockRule(
@@ -52,6 +56,8 @@ fun RuleEntity.toRule() = BlockRule(
     source = RuleSource.fromId(source),
     updatedAt = Instant.ofEpochMilli(updatedAt),
     path = path,
+    kind = RuleKind.fromId(kind),
+    appName = appName,
 )
 
 fun Incident.toEntity() = IncidentEntity(
@@ -68,6 +74,7 @@ fun Incident.toEntity() = IncidentEntity(
     createdAt = createdAt.toEpochMilli(),
     decision = decision.id,
     siteWide = siteWide,
+    sourceAppName = sourceAppName,
 )
 
 fun IncidentEntity.toIncident() = Incident(
@@ -84,6 +91,7 @@ fun IncidentEntity.toIncident() = Incident(
     createdAt = Instant.ofEpochMilli(createdAt),
     decision = Decision.fromId(decision),
     siteWide = siteWide,
+    sourceAppName = sourceAppName,
 )
 
 fun Visit.toEntity() = VisitEntity(
@@ -108,4 +116,25 @@ fun VisitEntity.toVisit() = Visit(
     blocked = blocked,
     sourceApp = sourceApp,
     createdAt = Instant.ofEpochMilli(createdAt),
+)
+
+fun AppUsage.toEntity() = AppUsageEntity(
+    id = id,
+    childId = childId,
+    dayEpoch = day.toEpochDay(),
+    packageName = packageName,
+    appName = appName,
+    seconds = seconds,
+    opens = opens,
+    lastUsedAt = lastUsedAt.toEpochMilli(),
+)
+
+fun AppUsageEntity.toAppUsage() = AppUsage(
+    childId = childId,
+    day = LocalDate.ofEpochDay(dayEpoch),
+    packageName = packageName,
+    appName = appName,
+    seconds = seconds,
+    opens = opens,
+    lastUsedAt = Instant.ofEpochMilli(lastUsedAt),
 )

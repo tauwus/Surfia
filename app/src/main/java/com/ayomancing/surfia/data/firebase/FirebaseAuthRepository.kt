@@ -1,5 +1,6 @@
 package com.ayomancing.surfia.data.firebase
 
+import com.ayomancing.surfia.data.PasswordResetRequests
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.EmailAuthProvider
 import android.util.Log
@@ -43,6 +44,8 @@ class FirebaseAuthRepository(
     private val firestore: FirebaseFirestore,
     /** The Surfia Worker, which sends the verification email; null without `surfia.apiUrl`. */
     private val api: SurfiaApi? = null,
+    /** Remembers that this phone asked for a reset, so its link opens here ([EmailLinkRouter]). */
+    private val resetRequests: PasswordResetRequests? = null,
 ) : AuthRepository {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -120,12 +123,40 @@ class FirebaseAuthRepository(
         }
     }
 
+    /**
+     * Surfia's own email through the Worker (Resend, link on surfia.my.id opening the app), like
+     * [sendEmailVerification]. Firebase's own email (link on firebaseapp.com) is the fallback.
+     */
     override suspend fun sendPasswordReset(email: String): Result<Unit> {
         val cleanEmail = email.trim()
         if (cleanEmail.isEmpty()) return failure(AuthMessages.INVALID_EMAIL)
-        // Firebase's own template, in Indonesian; its link goes to Surfia's action URL (App Links).
+        if (api != null) {
+            try {
+                api.post(
+                    SEND_PASSWORD_RESET_PATH,
+                    mapOf("email" to cleanEmail),
+                    readTimeoutMs = SEND_VERIFICATION_TIMEOUT_MS,
+                    signedIn = false,
+                )
+                resetRequests?.markRequested()
+                return Result.success(Unit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SurfiaApiException) {
+                // "unauthenticated": a Worker from before this endpoint, which wants a token.
+                if (!shouldFallBack(e) && e.code != "unauthenticated") {
+                    return Result.failure(Exception(e.message ?: AuthMessages.GENERIC, e))
+                }
+                Log.i(TAG, "Surfia reset email unavailable (${e.code}); using Firebase's own email")
+            }
+        }
+        // Firebase's own template, in Indonesian.
         auth.setLanguageCode("id")
-        return authCall { auth.sendPasswordResetEmail(cleanEmail).await(); Unit }
+        return authCall {
+            auth.sendPasswordResetEmail(cleanEmail).await()
+            resetRequests?.markRequested()
+            Unit
+        }
     }
 
     override suspend fun verifyPasswordResetCode(oobCode: String): Result<String> =
@@ -133,7 +164,11 @@ class FirebaseAuthRepository(
 
     override suspend fun confirmPasswordReset(oobCode: String, newPassword: String): Result<Unit> {
         if (newPassword.length < MIN_PASSWORD) return failure(AuthMessages.WEAK_PASSWORD)
-        return resetCall { auth.confirmPasswordReset(oobCode, newPassword).await(); Unit }
+        return resetCall {
+            auth.confirmPasswordReset(oobCode, newPassword).await()
+            resetRequests?.clear()
+            Unit
+        }
     }
 
     /** Like [authCall], but a used or expired code reads as a reset link, not a verification link. */
@@ -266,6 +301,7 @@ class FirebaseAuthRepository(
         /** Firebase Auth's own minimum; checked here so the message is ours. */
         const val MIN_PASSWORD = 6
         const val SEND_VERIFICATION_PATH = "/v1/auth/send-verification"
+        const val SEND_PASSWORD_RESET_PATH = "/v1/auth/send-password-reset"
 
         /** Firebase's code plus Resend's send: slower than a classification. */
         const val SEND_VERIFICATION_TIMEOUT_MS = 15_000

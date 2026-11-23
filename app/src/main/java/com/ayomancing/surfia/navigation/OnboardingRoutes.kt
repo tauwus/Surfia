@@ -1,6 +1,15 @@
 package com.ayomancing.surfia.navigation
 
 import com.ayomancing.surfia.ui.screens.child.ParentPasswordDialog
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import com.ayomancing.surfia.child.browser.BrowserViewModel
+import com.ayomancing.surfia.child.browser.SurfiaBrowserScreen
 import com.ayomancing.surfia.child.monitor.rememberMonitorRunning
 import android.provider.Settings
 import android.content.Intent
@@ -220,9 +229,9 @@ fun PilihAnakRoute(onChildChosen: (childId: String) -> Unit) {
     }
 }
 
-/** The child device's own screen: its Savior switch. */
+/** The child device's own screen: its Savior switch, and the way into Surfia's browser. */
 @Composable
-fun SaviorRoute(childId: String) {
+fun SaviorRoute(childId: String, onOpenBrowser: () -> Unit) {
     val container = LocalContext.current.appContainer
     val vm = viewModel(key = childId) { SaviorViewModel(container.family, childId, container.auth) }
     ShowMessages(vm)
@@ -240,6 +249,7 @@ fun SaviorRoute(childId: String) {
         onOpenAccessibility = {
             context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         },
+        onOpenBrowser = onOpenBrowser,
     )
     if (askingPassword && active) {
         ParentPasswordDialog(
@@ -248,4 +258,37 @@ fun SaviorRoute(childId: String) {
             onDismiss = { if (!busy) askingPassword = false },
         )
     }
+}
+
+/**
+ * Surfia's child browser on [url] (blank: its start page). Waits for the child's profile (from
+ * the local cache, at once) because incidents carry the child's name.
+ */
+@Composable
+fun BrowserRoute(childId: String, url: String, onExit: () -> Unit) {
+    val container = LocalContext.current.appContainer
+    val children by container.family.children().collectAsStateWithLifecycle(initialValue = null)
+    val child = children?.firstOrNull { it.id == childId }
+    if (child == null) {
+        // A moment on a cold start (the profile comes from the local cache): show that it's loading.
+        Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+    val vm = viewModel(key = "browser-$childId") {
+        BrowserViewModel(
+            container.classifier, container.family, child.id, child.name,
+            log = { android.util.Log.d("SurfiaBrowser", it) },
+        )
+    }
+    // Each new address (from the Savior screen or another browser) is opened once.
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(url) {
+        if (url.isNotBlank() && opened != url) {
+            opened = url
+            vm.onUrlSubmitted(url)
+        }
+    }
+    SurfiaBrowserScreen(viewModel = vm, onExit = onExit)
 }

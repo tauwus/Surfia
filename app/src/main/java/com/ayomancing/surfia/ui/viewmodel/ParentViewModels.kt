@@ -1,5 +1,7 @@
 package com.ayomancing.surfia.ui.viewmodel
 
+import com.ayomancing.surfia.ui.screens.parent.AppItem
+import com.ayomancing.surfia.data.report.AppReport
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.ayomancing.surfia.data.AuthRepository
@@ -78,7 +80,7 @@ class HomeViewModel(
         val period = ReportPeriod.fromIndex(picked.periodIndex)
         val summary = ReportAggregator.summarize(visitList, period, clock.instant(), zone)
         // Only whole-site rules lock a row: a row stands for a site, not one of its pages.
-        val blockedDomains = rules.filter { it.blocked && it.path.isEmpty() }.mapTo(HashSet()) { it.domain }
+        val blockedDomains = rules.filter { !it.isApp && it.blocked && it.path.isEmpty() }.mapTo(HashSet()) { it.domain }
 
         // One row per site: its latest visit (the list is newest first).
         val latest = visitList.distinctBy { normalizeDomain(it.domain.ifBlank { it.url }) }.take(MAX_ROWS)
@@ -137,7 +139,7 @@ class HomeViewModel(
 @OptIn(ExperimentalCoroutinesApi::class)
 class LaporanViewModel(
     private val saved: SavedStateHandle,
-    family: FamilyRepository,
+    private val family: FamilyRepository,
     childId: String,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : MessageViewModel() {
@@ -149,15 +151,23 @@ class LaporanViewModel(
         val total: Int = 0,
         val daily: List<DailyCount> = emptyList(),
         val categories: List<CategoryShare> = emptyList(),
+        val apps: List<AppItem> = emptyList(),
     )
 
     private val periodIndex = saved.getStateFlow(KEY_PERIOD, 0)
 
     val state: StateFlow<State> = periodIndex.flatMapLatest { index ->
         val period = ReportPeriod.fromIndex(index)
-        family.visits(childId, period.since(clock.instant(), clock.zone)).map { visits ->
+        combine(
+            family.visits(childId, period.since(clock.instant(), clock.zone)),
+            family.appUsage(childId, AppReport.since(period, clock.instant(), clock.zone)),
+            family.incidents(),
+            family.rules(),
+        ) { visits, usage, incidents, rules ->
             val report = ReportAggregator.aggregate(visits, period, clock.instant(), clock.zone)
+            val apps = AppReport.aggregate(usage, incidents, rules, childId, period, clock.instant(), clock.zone)
             State(
+                apps = apps.map { it.toAppItem() },
                 periodIndex = index,
                 visited = report.visited,
                 blocked = report.blocked,
@@ -178,6 +188,15 @@ class LaporanViewModel(
 
     fun selectPeriod(index: Int) {
         saved[KEY_PERIOD] = index
+    }
+
+    /** Blocks or unblocks [app] on every child's phone (app rules are family-wide). */
+    fun setAppBlocked(app: AppItem, blocked: Boolean) {
+        viewModelScope.launch {
+            family.setAppBlocked(app.packageName, app.name, blocked)
+                .onSuccess { say(if (blocked) "${app.name} diblokir di HP anak." else "${app.name} tidak diblokir lagi.") }
+                .onFailure { say(it.message ?: "Gagal mengubah blokir aplikasi.") }
+        }
     }
 
     private companion object {

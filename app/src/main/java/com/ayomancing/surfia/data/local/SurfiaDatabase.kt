@@ -10,9 +10,13 @@ import androidx.room.RoomDatabase
  * record), so a schema change simply drops and refills it: no migrations to maintain.
  */
 @Database(
-    entities = [ChildEntity::class, RuleEntity::class, IncidentEntity::class, VisitEntity::class, CacheOwnerEntity::class],
+    entities = [
+        ChildEntity::class, RuleEntity::class, IncidentEntity::class, VisitEntity::class,
+        AppUsageEntity::class, CacheOwnerEntity::class,
+    ],
     // 2: page rules (RuleEntity.key, path) and the child devices' protection reports. The cache is rebuilt from the server on a version change.
-    version = 3,
+    // 4: app usage, app rules (RuleEntity.kind, appName) and the app's name on incidents.
+    version = 4,
     exportSchema = false,
 )
 abstract class SurfiaDatabase : RoomDatabase() {

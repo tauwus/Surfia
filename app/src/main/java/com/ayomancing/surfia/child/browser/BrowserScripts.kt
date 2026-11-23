@@ -10,9 +10,13 @@ import java.net.URLEncoder
  * - blurs every image and video until Surfia says otherwise (`data-surfia-ok`),
  * - pauses media until the page text is judged safe,
  * - tags loaded images with `data-surfia-id` and reports them (id, src, natural size) to
- *   [BRIDGE_NAME].images, also images that load or change later,
+ *   [BRIDGE_NAME].images, also images that load or change later; large images only once they
+ *   come near the screen, images that failed to load with size 0,
+ * - drops an image's id when its picture changes (a late verdict can't hit the new picture),
+ *   and keeps a covered image covered, or rechecks it when the page puts another picture there,
  * - in the top frame, sends the title and the first 15k characters of body text to
- *   [BRIDGE_NAME].pageContent once the page has loaded,
+ *   [BRIDGE_NAME].pageContent soon after the DOM is ready, and again when it grew (4 s later,
+ *   and on load),
  * - applies Surfia's commands (reveal, cover, safe, block) and passes them on to iframes.
  */
 internal object BrowserScripts {
@@ -26,6 +30,8 @@ internal object BrowserScripts {
     fun bootstrap(label: String, tileColor: String, textColor: String): String = BOOTSTRAP
         .replace("__BRIDGE__", BRIDGE_NAME)
         .replace("__MAX_TEXT__", MAX_TEXT.toString())
+        .replace("__MIN_SIDE__", MIN_CHECKED_IMAGE_SIDE.toString())
+        .replace("__MIN_LONG_SIDE__", MIN_CHECKED_IMAGE_LONG_SIDE.toString())
         .replace("__TILE_COLOR__", JsonPrimitive(tileColor).toString())
         .replace("__TILE_URI__", JsonPrimitive(tileUri(label, textColor)).toString())
 
@@ -107,25 +113,74 @@ internal object BrowserScripts {
   }
   function srcOf(el) { return el.currentSrc || el.src || ''; }
 
-  function collect(el) {
-    if (!el || el.tagName !== 'IMG') return;
-    if (el.hasAttribute('data-surfia-cover')) {
-      // Keep it covered if the page swaps the source back (lazy loaders do).
-      if (el.getAttribute('src') !== TILE_URI) coverEl(el);
-      return;
+  // Large images are reported when they come near the screen (about one screen ahead), so
+  // images keep being checked while the child scrolls instead of all at once on load.
+  var io = ('IntersectionObserver' in window) ? new IntersectionObserver(function (entries) {
+    for (var i = 0; i < entries.length; i++) {
+      if (!entries[i].isIntersecting) continue;
+      var el = entries[i].target, item = el.__surfiaItem;
+      io.unobserve(el);
+      el.__surfiaItem = null;
+      if (item && el.getAttribute('data-surfia-id') === item.id) pending.push(withBytes(el, item));
     }
-    var src = srcOf(el);
-    if (!el.complete || !el.naturalWidth || !src || el.__surfiaSrc === src) return;
-    el.__surfiaSrc = src;
-    el.removeAttribute('data-surfia-ok');
+    if (pending.length && !timer) timer = setTimeout(flush, 100);
+  }, { rootMargin: '100% 50% 100% 50%' }) : null;
+
+  // Surfia can't download blob: images (maps, some apps' feeds): send a copy drawn on a canvas.
+  function withBytes(el, item) {
+    if (item.src.indexOf('blob:') !== 0) return item;
+    try {
+      var s = Math.min(1, 512 / Math.max(el.naturalWidth, el.naturalHeight));
+      var c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(el.naturalWidth * s));
+      c.height = Math.max(1, Math.round(el.naturalHeight * s));
+      c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
+      item.src = c.toDataURL('image/jpeg', 0.85);
+    } catch (e) {} // a cross-origin blob can't be read: it stays blurred
+    return item;
+  }
+  function queue(item) {
+    pending.push(item);
+    if (!timer) timer = setTimeout(flush, 250);
+  }
+  function newId(el) {
     var id = prefix + '-' + (++counter);
     el.setAttribute('data-surfia-id', id);
+    return id;
+  }
+  // The element shows a different picture now: blur it again and drop its id, so a verdict
+  // still on its way for the old picture can't reveal or cover the new one.
+  function forget(el) {
+    el.removeAttribute('data-surfia-ok');
+    el.removeAttribute('data-surfia-id');
+    el.__surfiaSrc = null;
+    if (el.__surfiaItem) { el.__surfiaItem = null; if (io) io.unobserve(el); }
+  }
+
+  function collect(el) {
+    if (!el || el.tagName !== 'IMG') return;
+    if (el.hasAttribute('data-surfia-cover')) { recheckCover(el); return; }
+    var src = srcOf(el);
+    if (!el.complete || !el.naturalWidth || !src || el.__surfiaSrc === src) return;
+    forget(el);
+    el.__surfiaSrc = src;
+    var id = newId(el);
     var w = el.naturalWidth, h = el.naturalHeight;
     // Small images are shown without a check, so a short src is enough (it tells SVGs apart).
-    var small = w < 200 || h < 200;
-    if (!small && src.length > 4200000) return; // too big to check: stays blurred
-    pending.push({ id: id, src: small ? src.slice(0, 64) : src, w: w, h: h });
-    if (!timer) timer = setTimeout(flush, 250);
+    if (Math.min(w, h) < __MIN_SIDE__ || Math.max(w, h) < __MIN_LONG_SIDE__) { queue({ id: id, src: src.slice(0, 64), w: w, h: h }); return; }
+    if (src.length > 4200000) return; // too big to check: stays blurred
+    var item = { id: id, src: src, w: w, h: h };
+    if (io) { el.__surfiaItem = item; io.observe(el); } else queue(withBytes(el, item));
+  }
+  // An image that didn't load may be one Surfia refused (judged harmful before): report it
+  // with size 0 so Surfia can put the tile there instead of an empty blurred box.
+  function failed(el) {
+    if (!el || el.tagName !== 'IMG' || el.hasAttribute('data-surfia-cover')) return;
+    var src = srcOf(el);
+    if (!/^https?:/i.test(src) || src.length > 2048 || el.__surfiaSrc === src) return;
+    forget(el);
+    el.__surfiaSrc = src;
+    queue({ id: newId(el), src: src, w: 0, h: 0 });
   }
   function flush() {
     timer = null;
@@ -141,16 +196,33 @@ internal object BrowserScripts {
 
   // Images that load later (lazy loading, carousels) are reported when they load.
   document.addEventListener('load', function (e) { collect(e.target); }, true);
-  // A new src hides the image again before it paints; it is reported when it loads.
+  document.addEventListener('error', function (e) { failed(e.target); }, true);
+  // A new src hides the image again before it paints; it is reported when it loads. A covered
+  // image whose element gets new sources is covered again (same picture) or rechecked.
   new MutationObserver(function (ms) {
     for (var i = 0; i < ms.length; i++) {
-      var el = ms[i].target;
-      if (el.tagName === 'IMG' && !el.hasAttribute('data-surfia-cover') && el.__surfiaSrc !== undefined) {
-        el.removeAttribute('data-surfia-ok');
-        el.__surfiaSrc = null;
+      var m = ms[i], el = m.target;
+      if (m.type === 'childList') {
+        if (el.tagName === 'PICTURE') {
+          var img = el.querySelector('img[data-surfia-cover]');
+          if (img) coverEl(img);
+        }
+        // Images loaded before they were added (maps, endless feeds) fire no load event here.
+        for (var j = 0; j < m.addedNodes.length; j++) {
+          var n = m.addedNodes[j];
+          if (n.tagName === 'IMG') collect(n);
+          else if (n.querySelectorAll) {
+            var imgs = n.querySelectorAll('img');
+            for (var k = 0; k < imgs.length; k++) collect(imgs[k]);
+          }
+        }
+        continue;
       }
+      if (el.tagName !== 'IMG') continue;
+      if (el.hasAttribute('data-surfia-cover')) recheckCover(el);
+      else if (el.__surfiaSrc !== undefined) forget(el);
     }
-  }).observe(document, { attributes: true, attributeFilter: ['src', 'srcset'], subtree: true });
+  }).observe(document, { attributes: true, attributeFilter: ['src', 'srcset'], childList: true, subtree: true });
 
   // No playing until the page is judged safe.
   document.addEventListener('play', function (e) {
@@ -168,11 +240,22 @@ internal object BrowserScripts {
     }
   }
   function coverEl(el) {
-    var r = el.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0) {
-      el.style.setProperty('width', r.width + 'px', 'important');
-      el.style.setProperty('height', r.height + 'px', 'important');
+    if (!el.hasAttribute('data-surfia-cover')) {
+      // Remember what was there, to undo the cover if the page later puts another picture here.
+      el.__surfiaStyle = el.getAttribute('style');
+      el.__surfiaCoveredSrc = srcOf(el);
+      // The tile takes the image's place at the same size (the tile's own shape is different).
+      // Computed (layout) size, not getBoundingClientRect: that one is scaled by CSS transforms.
+      var cs = window.getComputedStyle(el);
+      var w = parseFloat(cs.width), h = parseFloat(cs.height);
+      if (w > 0 && h > 0) {
+        el.style.setProperty('width', w + 'px', 'important');
+        el.style.setProperty('height', h + 'px', 'important');
+      } else if (el.naturalWidth && el.naturalHeight) {
+        el.style.setProperty('aspect-ratio', el.naturalWidth + ' / ' + el.naturalHeight, 'important');
+      }
     }
+    if (el.__surfiaItem) { el.__surfiaItem = null; if (io) io.unobserve(el); }
     var p = el.parentElement;
     if (p && p.tagName === 'PICTURE') {
       var sources = p.querySelectorAll('source');
@@ -187,6 +270,18 @@ internal object BrowserScripts {
     el.style.setProperty('background', TILE_COLOR, 'important');
     el.style.setProperty('border-radius', '12px', 'important');
     el.style.setProperty('filter', 'none', 'important');
+  }
+  // The page changed a covered element: the same harmful picture (lazy loaders put it back) or
+  // new sources keep the tile; a different picture undoes the cover and is checked like any other.
+  function recheckCover(el) {
+    var now = el.getAttribute('src');
+    if (now === TILE_URI && !el.hasAttribute('srcset')) return;
+    if (now === TILE_URI || !now || now === el.__surfiaCoveredSrc) { coverEl(el); return; }
+    var st = el.__surfiaStyle;
+    if (st == null) el.removeAttribute('style'); else el.setAttribute('style', st);
+    el.removeAttribute('data-surfia-cover');
+    el.__surfiaCoveredSrc = null;
+    forget(el);
   }
   function cover(ids) {
     for (var i = 0; i < ids.length; i++) { var el = byId(ids[i]); if (el) coverEl(el); }
@@ -207,16 +302,36 @@ internal object BrowserScripts {
     if (!isTop && e.source === window.parent && e.data && e.data.__surfia) apply(e.data.__surfia);
   });
 
-  function extract(force) {
-    if (!isTop) { scan(); return; }
-    if (textSent && !force) { scan(); return; }
-    textSent = true;
+  // The text is sent early (pages full of ads can take long to fire 'load') and again when it
+  // grew, so Surfia judges the page as soon as it has text and again once it is complete.
+  var lastLength = -1;
+  function sendText(delay) {
     setTimeout(function () {
       var body = document.body;
       var text = body ? (body.innerText || '') : '';
-      try { bridge().pageContent(location.href, document.title || '', text.slice(0, __MAX_TEXT__)); } catch (e) {}
+      if (text.length > lastLength && text.length >= 80) {
+        lastLength = text.length;
+        try { bridge().pageContent(location.href, document.title || '', text.slice(0, __MAX_TEXT__)); } catch (e) {}
+      }
       scan();
-    }, force ? 1200 : 0);
+    }, delay);
+  }
+  function extract(force) {
+    if (!isTop) { scan(); return; }
+    if (force) lastLength = -1;
+    sendText(force ? 1200 : 0);
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    if (isTop) { sendText(700); sendText(4000); }
+  });
+  // Some sites block parsing with scripts for a long time: look for text every 1.5 s from the
+  // start too (up to 18 s, or until there is plenty).
+  if (isTop) {
+    var polls = 0;
+    var poll = setInterval(function () {
+      if (++polls > 12 || lastLength > 3000) { clearInterval(poll); return; }
+      sendText(0);
+    }, 1500);
   }
   window.addEventListener('load', function () { extract(false); });
 

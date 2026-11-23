@@ -36,7 +36,8 @@ export async function notifyIncident(env: Env, caller: Caller, incidentId: strin
     type: "incident",
     incidentId,
     childName: stringField(incident, "childName") ?? "",
-    domain: stringField(incident, "domain") ?? "",
+    // Content in an app: the app's name ("TikTok"), not its package.
+    domain: stringField(incident, "sourceAppName") || stringField(incident, "domain") || "",
     category: stringField(incident, "category") ?? "",
   };
 

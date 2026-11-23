@@ -134,33 +134,59 @@ class BrowserLogicTest {
         val plan = planImages(
             listOf(
                 img("icon", 32, 32),
-                img("wide", 600, 199),
+                img("wide", 600, 63),
+                img("avatar", 96, 96),
                 img("logo", 800, 400, src = "https://a.test/logo.svg?v=2"),
                 img("inline", 400, 400, src = "data:image/svg+xml;utf8,<svg/>"),
             ),
             statusOf = { null },
             checksUsed = 0,
         )
-        assertEquals(listOf("icon", "wide", "logo", "inline"), plan.revealWhenPageSafe)
+        assertEquals(listOf("icon", "wide", "avatar", "logo", "inline"), plan.revealWhenPageSafe)
         assertTrue(plan.check.isEmpty())
     }
 
     @Test
-    fun `at most four large images are checked per page, the rest stay hidden`() {
-        val images = (1..6).map { img("i$it") }
+    fun `past the per-page ceiling, large images stay hidden`() {
+        val max = MAX_IMAGE_CHECKS_PER_PAGE
+        val images = (1..max + 2).map { img("i$it") }
         val plan = planImages(images, statusOf = { null }, checksUsed = 0)
-        assertEquals(listOf("i1", "i2", "i3", "i4"), plan.check.values.flatten())
-        assertEquals(listOf("i5", "i6"), plan.keepHidden)
+        assertEquals((1..max).map { "i$it" }, plan.check.values.flatten())
+        assertEquals(listOf("i${max + 1}", "i${max + 2}"), plan.keepHidden)
 
-        val later = planImages(listOf(img("i7"), img("i8")), statusOf = { null }, checksUsed = 3)
-        assertEquals(listOf("i7"), later.check.values.flatten())
-        assertEquals(listOf("i8"), later.keepHidden)
+        val later = planImages(listOf(img("a"), img("b")), statusOf = { null }, checksUsed = max - 1)
+        assertEquals(listOf("a"), later.check.values.flatten())
+        assertEquals(listOf("b"), later.keepHidden)
     }
 
     @Test
-    fun `exactly 200 px on each side is checked`() {
-        val plan = planImages(listOf(img("edge", 200, 200)), statusOf = { null }, checksUsed = 0)
-        assertEquals(listOf("edge"), plan.check.values.flatten())
+    fun `a source judged harmful before is covered whatever its size, also when it failed to load`() {
+        val bad = "https://cdn.test/bad.jpg"
+        val plan = planImages(
+            listOf(img("failed", 0, 0, src = bad), img("small", 50, 50, src = bad), img("other", 0, 0)),
+            statusOf = { if (it == bad) ImageCheck.Blocked else null },
+            checksUsed = 0,
+        )
+        assertEquals(listOf("failed", "small"), plan.cover)
+        assertEquals(listOf("other"), plan.revealWhenPageSafe)
+    }
+
+    @Test
+    fun `long data sources are remembered by a short fingerprint`() {
+        val data = "data:image/jpeg;base64," + "A".repeat(5000)
+        assertTrue(imageKey(data).length < 200)
+        assertFalse(imageKey(data) == imageKey(data + "B"))
+        assertEquals("https://cdn.test/a.jpg", imageKey("https://cdn.test/a.jpg"))
+    }
+
+    @Test
+    fun `search and video thumbnails are checked`() {
+        val plan = planImages(
+            listOf(img("edge", 100, 64), img("thumb", 180, 120), img("video", 135, 76)),
+            statusOf = { null },
+            checksUsed = 0,
+        )
+        assertEquals(listOf("edge", "thumb", "video"), plan.check.values.flatten())
     }
 
     @Test

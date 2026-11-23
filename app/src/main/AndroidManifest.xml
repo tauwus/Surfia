@@ -6,6 +6,14 @@
     <!-- Asked on the Perizinan screen (Android 13+); see permissions/SurfiaPermissions.kt. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Launcher apps' names for the parent's app report (child/monitor/AppLabels.kt). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".SurfiaApplication"
         android:allowBackup="true"
@@ -28,8 +36,18 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Links in Firebase Auth emails (verification etc.), opened here instead of the
-                 browser. Verified by https://${surfiaLinkHost}/.well-known/assetlinks.json (worker/). -->
+        </activity>
+        <!-- Links in Surfia's emails (verification, password reset), opened here instead of the
+             browser; verified by https://${surfiaLinkHost}/.well-known/assetlinks.json (worker/).
+             Shows nothing: keeps the link in the app only on the phone in the process, otherwise
+             opens Surfia's web page (EmailLinkActivity, data/EmailLinkRouter.kt). -->
+        <activity
+            android:name=".EmailLinkActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
 

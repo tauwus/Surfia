@@ -92,8 +92,21 @@ enum class RuleSource(val id: String) {
     }
 }
 
+/** What a rule covers: a website (domain, optionally one page) or an app on the child's phone. */
+enum class RuleKind(val id: String) {
+    Site("site"),
+    App("app");
+
+    companion object {
+        fun fromId(id: String?): RuleKind = entries.firstOrNull { it.id == id } ?: Site
+    }
+}
+
 /**
- * Whitelist / blacklist entry for one domain (normalized: lowercase, no scheme, no "www.").
+ * Whitelist / blacklist entry for one domain (normalized: lowercase, no scheme, no "www."), or,
+ * with [kind] [RuleKind.App], a blocked app: [domain] is then its package name and [appName]
+ * what the parent sees (the parent's phone can't look the child's apps up). Apps are only ever
+ * blocked by a rule, never whitelisted: unblocking deletes the rule, and the app keeps being checked.
  * A parent rule always wins over the classifier.
  */
 data class BlockRule(
@@ -108,11 +121,19 @@ data class BlockRule(
      * one article doesn't whitelist a whole site and blocking one doesn't block all of it.
      */
     val path: String = "",
+    val kind: RuleKind = RuleKind.Site,
+    val appName: String? = null,
 ) {
-    val key: String get() = ruleKey(domain, path)
+    val key: String get() = if (kind == RuleKind.App) appRuleKey(domain) else ruleKey(domain, path)
 
-    /** What the parent sees: "contoh.com" or "contoh.com/halaman". */
-    val label: String get() = if (path.isEmpty() || path == "/") domain else domain + path
+    val isApp: Boolean get() = kind == RuleKind.App
+
+    /** What the parent sees: "contoh.com", "contoh.com/halaman", or the app's name. */
+    val label: String get() = when {
+        isApp -> appName?.takeIf { it.isNotBlank() } ?: domain
+        path.isEmpty() || path == "/" -> domain
+        else -> domain + path
+    }
 }
 
 /**
@@ -171,7 +192,34 @@ data class Incident(
      * read): the parent's decision then covers the site, not only the page that was open.
      */
     val siteWide: Boolean = false,
+    /** The app's name as the child's phone shows it, for content seen in an app; null otherwise. */
+    val sourceAppName: String? = null,
 )
+
+/** What the parent sees as the source of an incident: the app's name, or the site. */
+val Incident.sourceLabel: String
+    get() = sourceAppName?.takeIf { it.isNotBlank() }
+        ?: sourceApp?.takeIf { url.isBlank() }?.let(::knownAppName)
+        ?: domain.ifBlank { url }
+
+/**
+ * Time a child spent in one app on one day (Fungsi 3 for apps). The child's phone adds to it
+ * while the app is in front; [opens] counts the times it was opened for more than a moment.
+ */
+data class AppUsage(
+    val childId: String,
+    val day: LocalDate,
+    val packageName: String,
+    val appName: String,
+    val seconds: Long,
+    val opens: Int,
+    val lastUsedAt: Instant,
+) {
+    val id: String get() = appUsageId(childId, day, packageName)
+}
+
+/** Document id of one child's use of one app on one day. */
+fun appUsageId(childId: String, day: LocalDate, packageName: String): String = "${childId}_${day}_$packageName"
 
 /** One page/content view on a child device, the raw log behind the reports (Fungsi 3). */
 data class Visit(

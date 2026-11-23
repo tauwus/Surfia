@@ -3,8 +3,12 @@ package com.ayomancing.surfia.child.browser
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ayomancing.surfia.classifier.ContentClassifier
+import com.ayomancing.surfia.classifier.DomainKeywords
+import com.ayomancing.surfia.classifier.SurfiaContentClassifier
 import com.ayomancing.surfia.classifier.ImageFormat
 import com.ayomancing.surfia.classifier.Verdict
+import com.ayomancing.surfia.classifier.VerdictSource
+import com.ayomancing.surfia.ui.screens.child.BlockReason
 import com.ayomancing.surfia.data.FamilyRepository
 import com.ayomancing.surfia.data.model.ContentCategory
 import com.ayomancing.surfia.data.model.ContentKind
@@ -14,6 +18,7 @@ import com.ayomancing.surfia.data.model.Visit
 import com.ayomancing.surfia.data.model.normalizeDomain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,8 +26,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 
 /** The Savior status of the page on screen, shown in the top bar pill. */
 enum class PageStatus {
@@ -41,7 +49,13 @@ enum class PageStatus {
  * started loading), so closing the block page has to go back; false when the navigation was
  * stopped before it happened and the previous page is still underneath.
  */
-data class BlockedPage(val url: String, val category: ContentCategory, val committed: Boolean)
+data class BlockedPage(
+    val url: String,
+    val category: ContentCategory,
+    val committed: Boolean,
+    /** Why: picks the block page's message. */
+    val reason: BlockReason = BlockReason.DetectedPage,
+)
 
 data class BrowserUiState(
     /** The page URL ("" on the start page). */
@@ -88,6 +102,8 @@ class BrowserViewModel(
     private val childId: String,
     private val childName: String,
     private val nowProvider: () -> Instant = Instant::now,
+    /** Debug trace of each decision (domains, categories, probabilities; never page text). */
+    private val log: (String) -> Unit = {},
     private val loadImage: suspend (src: String, pageUrl: String) -> ByteArray? = ::loadImageForClassifier,
 ) : ViewModel() {
 
@@ -104,6 +120,13 @@ class BrowserViewModel(
     // Verdicts by throttle key; text URLs and image sources share no keys (pages vs. images).
     private val textVerdicts = RecentCache<Verdict>(RECLASSIFY_WINDOW)
     private val textInFlight = mutableSetOf<String>()
+
+    // Text checks per page (throttle key): letters judged last time and how many checks ran.
+    private val textLetters = mutableMapOf<String, Int>()
+    private val textChecks = mutableMapOf<String, Int>()
+
+    /** A safe page judged on little text: logged as a visit when the page is left (once). */
+    private var pendingSafeVisit: Visit? = null
     private val ruleBlockLogged = RecentCache<Unit>(RECLASSIFY_WINDOW)
 
     /** Pages blocked in this session open straight onto the block page (e.g. when going back to one). */
@@ -111,6 +134,23 @@ class BrowserViewModel(
 
     // Image results last for the whole session: a source is downloaded and classified once.
     private val imageResults = LinkedHashMap<String, Boolean>() // src -> blocked
+
+    /** Harmful image sources, read by WebView's request thread so they aren't even downloaded again. */
+    private val blockedImageSources: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** At most this many images are downloaded and classified at once (the Worker has a rate limit). */
+    private val imageChecks = Semaphore(MAX_PARALLEL_IMAGE_CHECKS)
+
+    /** Start times (epoch ms) of image checks in the last minute, for [MAX_IMAGE_CHECKS_PER_MINUTE]. */
+    private val imageCheckTimes = ArrayDeque<Long>()
+
+    /** The page (counter) that already sent an image incident: one per page, not one per thumbnail. */
+    private var imageIncidentPage = -1
+
+    // Site names judged in this session (by Jev; keyword hits need no memory).
+    private val siteVerdicts = mutableMapOf<String, Verdict>()
+    private val sitesInFlight = mutableSetOf<String>()
+    private val siteIncidentReported = mutableSetOf<String>()
     private val imagesInFlight = mutableMapOf<String, MutableSet<String>>() // src -> ids waiting
 
     // Per page (reset in onPageStarted).
@@ -136,7 +176,13 @@ class BrowserViewModel(
             return
         }
         _state.update { it.copy(url = url) }
+        checkSite(url)
         _commands.trySend(BrowserCommand.Load(url))
+    }
+
+    /** A link or redirect in the page is about to open [url] in the main frame (main thread). */
+    fun onNavigationStarting(url: String) {
+        if (isWebUrl(url)) checkSite(url)
     }
 
     /**
@@ -145,28 +191,46 @@ class BrowserViewModel(
      * blacklisted the URL's domain. (Pages the classifier blocked earlier in this session are
      * caught in [onPageStarted].)
      */
-    fun shouldBlockNavigation(url: String): Boolean {
-        if (!isWebUrl(url)) return false
-        return classifier.ruleVerdict(url)?.blocked == true
+    fun shouldBlockNavigation(url: String): Boolean = navigationBlock(url) != null
+
+    /**
+     * Why [url] is blocked before it loads, or null: a blacklist rule ([BlockReason.ParentRule]),
+     * or a site name on [DomainKeywords] ([BlockReason.DetectedSite]) unless the parent allowed
+     * it. No network; safe on any thread (also for subresources such as ad frames and images).
+     */
+    private fun navigationBlock(url: String): Pair<ContentCategory, BlockReason>? {
+        if (!isWebUrl(url)) return null
+        val rule = classifier.ruleVerdict(url)
+        if (rule != null) return if (rule.blocked) rule.category to BlockReason.ParentRule else null
+        val category = DomainKeywords.match(normalizeDomain(url)) ?: return null
+        return category to BlockReason.DetectedSite
     }
+
+    /** True for an image source already judged harmful in this session. Any thread. */
+    fun isBlockedImage(src: String): Boolean = src in blockedImageSources
 
     /**
      * A main-frame navigation the WebView client stopped because [shouldBlockNavigation] said so.
      * [committed]: see [BlockedPage].
      */
     fun onNavigationBlocked(url: String, committed: Boolean) {
-        val category = classifier.ruleVerdict(url)?.category?.takeIf { it.isNegative }
+        val block = navigationBlock(url)
+        val category = block?.first?.takeIf { it.isNegative }
             ?: blockedThisSession[throttleKey(url)]
             ?: ContentCategory.Aman
-        showBlockPage(url, category, committed)
+        val reason = block?.second ?: BlockReason.ParentRule
+        showBlockPage(url, category, committed, reason)
         val now = nowProvider()
-        if (ruleBlockLogged.tryAcquire(throttleKey(url), now, Unit)) {
+        if (reason == BlockReason.DetectedSite) {
+            reportSite(url, Verdict(category, 1f, mapOf(category to 1f), blocked = true, source = VerdictSource.Keyword), now)
+        } else if (ruleBlockLogged.tryAcquire(throttleKey(url), now, Unit)) {
             logVisit(url, title = "", category = category, blocked = true, now = now)
         }
     }
 
     /** WebViewClient.onPageStarted. Returns true when the page is blocked (the screen stops loading). */
     fun onPageStarted(url: String): Boolean {
+        flushPendingVisit()
         page++
         checksUsed = 0
         revealWhenSafe.clear()
@@ -186,8 +250,55 @@ class BrowserViewModel(
                 showBlockPage(url, earlier, committed = true)
                 true
             }
-            else -> false
+            siteVerdicts[normalizeDomain(url)]?.blocked == true -> {
+                showBlockPage(url, siteVerdicts.getValue(normalizeDomain(url)).category, committed = true, BlockReason.DetectedSite)
+                true
+            }
+            else -> {
+                checkSite(url)
+                false
+            }
         }
+    }
+
+    /**
+     * Asks Jev about the site's name as soon as it is opened, before its page loads (the page text is checked as usual
+     * meanwhile). A negative answer blocks the page if it is still on screen and reports the
+     * site once. Skipped for sites the parent allowed. A failed check is simply tried again on
+     * the next page of that site.
+     */
+    private fun checkSite(url: String) {
+        val domain = normalizeDomain(url)
+        if (domain.isEmpty() || domain in siteVerdicts || !sitesInFlight.add(domain)) return
+        if (classifier.ruleVerdict(url) != null) {
+            sitesInFlight.remove(domain)
+            return
+        }
+        viewModelScope.launch {
+            val verdict = attempt { classifier.classifyDomain(domain) }
+            sitesInFlight.remove(domain)
+            log("site $domain: ${verdict?.describe() ?: "check failed"}")
+            verdict ?: return@launch
+            siteVerdicts[domain] = verdict
+            if (!verdict.blocked) return@launch
+            val now = nowProvider()
+            // Still on (or still opening) that site: block it now. The page may not have started yet.
+            val shown = _state.value.url
+            if (normalizeDomain(shown) == domain && _state.value.blocked == null) {
+                showBlockPage(shown, verdict.category, committed = true, BlockReason.DetectedSite)
+            }
+            reportSite(url, verdict, now)
+        }
+    }
+
+    /** One site-wide incident (the decision then covers the site) and one blocked visit per site. */
+    private fun reportSite(url: String, verdict: Verdict, now: Instant) {
+        val domain = normalizeDomain(url)
+        if (!siteIncidentReported.add(domain)) return
+        viewModelScope.launch {
+            family.reportIncident(incident(url, verdict, ContentKind.Text, now).copy(siteWide = true), screenshot = null)
+        }
+        logVisit(url, title = "", category = verdict.category, blocked = true, now = now)
     }
 
     fun onPageFinished(url: String) {
@@ -214,23 +325,45 @@ class BrowserViewModel(
         if (!isWebUrl(url) || _state.value.blocked != null) return
         val key = throttleKey(url)
         val pageAtStart = page
+        val letters = text.count { it.isLetterOrDigit() }
+        // Too little to judge (a page still loading): wait for more instead of calling it safe.
+        if (letters < SurfiaContentClassifier.MIN_TEXT_CHARS) return
         val cached = textVerdicts.get(key, nowProvider())
-        if (cached != null) {
-            applyTextVerdict(url, title, cached, pageAtStart, fresh = false)
+        if (cached != null && !worthCheckingAgain(key, cached, letters)) {
+            applyTextVerdict(url, title, cached, pageAtStart, fresh = false, letters = letters)
             return
         }
         if (!textInFlight.add(key)) return
+        textLetters[key] = letters
+        textChecks[key] = (textChecks[key] ?: 0) + 1
         viewModelScope.launch {
             // The classifier has its own offline fallback; a failure here is only a last resort.
             val verdict = attempt { classifier.classifyText(url, text) }
             textInFlight.remove(key)
+            log("text ${normalizeDomain(url)} (${text.count { it.isLetterOrDigit() }} letters): ${verdict?.describe()}")
             if (verdict == null) {
                 if (page == pageAtStart && _state.value.blocked == null) markPageSafe()
                 return@launch
             }
             textVerdicts.put(key, verdict, nowProvider())
-            applyTextVerdict(url, title, verdict, pageAtStart, fresh = true)
+            applyTextVerdict(url, title, verdict, pageAtStart, fresh = true, letters = letters)
         }
+    }
+
+    /**
+     * A page judged safe on little text (read while loading) is judged again once its text at
+     * least doubled and grew by [MIN_TEXT_GROWTH] letters, at most [MAX_TEXT_CHECKS] times.
+     */
+    private fun worthCheckingAgain(key: String, cached: Verdict, letters: Int): Boolean {
+        val before = textLetters[key] ?: return false
+        return !cached.blocked && before < FULL_TEXT_LETTERS && (textChecks[key] ?: 0) < MAX_TEXT_CHECKS &&
+            letters >= before * 2 && letters >= before + MIN_TEXT_GROWTH
+    }
+
+    private fun flushPendingVisit() {
+        val visit = pendingSafeVisit ?: return
+        pendingSafeVisit = null
+        viewModelScope.launch { family.logVisit(visit) }
     }
 
     /** The page script found loaded images (any size). Decides which to show, check or cover. */
@@ -245,9 +378,10 @@ class BrowserViewModel(
         val plan = planImages(
             images = images,
             statusOf = { src ->
+                val key = imageKey(src)
                 when {
-                    src in imagesInFlight -> ImageCheck.Checking
-                    else -> imageResults[src]?.let { blocked -> if (blocked) ImageCheck.Blocked else ImageCheck.Safe }
+                    key in imagesInFlight -> ImageCheck.Checking
+                    else -> imageResults[key]?.let { blocked -> if (blocked) ImageCheck.Blocked else ImageCheck.Safe }
                 }
             },
             checksUsed = checksUsed,
@@ -262,9 +396,9 @@ class BrowserViewModel(
                 revealWhenSafe += plan.revealWhenPageSafe
             }
         }
-        plan.waiting.forEach { (src, ids) -> imagesInFlight[src]?.addAll(ids) }
+        plan.waiting.forEach { (src, ids) -> imagesInFlight[imageKey(src)]?.addAll(ids) }
         plan.check.forEach { (src, ids) ->
-            imagesInFlight[src] = ids.toMutableSet()
+            imagesInFlight[imageKey(src)] = ids.toMutableSet()
             checkImage(src, pageUrl)
         }
     }
@@ -278,13 +412,31 @@ class BrowserViewModel(
 
     // ---------------------------------------------------------------------------------------
 
-    private fun applyTextVerdict(url: String, title: String, verdict: Verdict, pageAtStart: Int, fresh: Boolean) {
+    private fun applyTextVerdict(
+        url: String,
+        title: String,
+        verdict: Verdict,
+        pageAtStart: Int,
+        fresh: Boolean,
+        letters: Int = FULL_TEXT_LETTERS,
+    ) {
         val isCurrent = page == pageAtStart
         if (!verdict.blocked) {
             if (isCurrent && _state.value.blocked == null) markPageSafe()
-            if (fresh) logVisit(url, title, verdict.category, blocked = false, now = nowProvider())
+            if (fresh) {
+                // One visit per page: at once when the text was complete, else when the page is
+                // left (a later check of the loaded text may still block it).
+                val visit = visit(url, title, verdict.category, blocked = false, now = nowProvider())
+                if (letters >= FULL_TEXT_LETTERS || !isCurrent) {
+                    if (pendingSafeVisit?.url == url) pendingSafeVisit = null
+                    viewModelScope.launch { family.logVisit(visit) }
+                } else {
+                    pendingSafeVisit = visit
+                }
+            }
             return
         }
+        if (pendingSafeVisit?.url == url) pendingSafeVisit = null
         blockedThisSession[throttleKey(url)] = verdict.category
         if (!fresh) {
             if (isCurrent) showBlockPage(url, verdict.category, committed = true)
@@ -303,33 +455,99 @@ class BrowserViewModel(
     private fun checkImage(src: String, pageUrl: String) {
         val pageAtStart = page
         viewModelScope.launch {
-            val jpeg = attempt { loadImage(src, pageUrl) }
-            val verdict = jpeg?.let { attempt { classifier.classifyImage(pageUrl.ifEmpty { null }, it, ImageFormat.Jpeg) } }
-            val ids = imagesInFlight.remove(src).orEmpty().toList()
-            // Can't download or classify: the image stays blurred (fail safe) and may be retried later.
-            if (jpeg == null || verdict == null) return@launch
-            rememberImage(src, verdict.blocked)
+            var retries = 0
+            var jpeg: ByteArray?
+            var verdict: Verdict?
+            while (true) {
+                val result = imageChecks.withPermit {
+                    awaitImageSlot()
+                    val bytes = attempt { loadImage(src, pageUrl) }
+                    bytes to bytes?.let { attempt { classifier.classifyImage(pageUrl.ifEmpty { null }, it, ImageFormat.Jpeg) } }
+                }
+                jpeg = result.first
+                verdict = result.second
+                // Jev didn't answer (offline, rate limit): ask again a little later while the page is open.
+                val unjudged = jpeg != null && (verdict == null || verdict.source == VerdictSource.Unavailable)
+                if (!unjudged || retries >= IMAGE_RETRY_DELAYS_MS.size || page != pageAtStart) break
+                log("image ${normalizeDomain(src)} …${src.takeLast(12)}: not judged, retrying")
+                delay(IMAGE_RETRY_DELAYS_MS[retries++])
+            }
+            val ids = imagesInFlight.remove(imageKey(src)).orEmpty().toList()
+            val covered = verdict != null && shouldCoverImage(verdict)
+            log(
+                "image ${normalizeDomain(src)} …${src.takeLast(12)} for ${normalizeDomain(pageUrl)}: " +
+                    when {
+                        jpeg == null -> "not downloaded"
+                        verdict == null -> "check failed"
+                        else -> verdict.describe() + if (covered && !verdict.blocked) ", covered (suggestive)" else ""
+                    },
+            )
+            // Can't download, or Jev couldn't answer (offline, rate limit): nothing was judged, so
+            // the image stays blurred (fail safe), isn't remembered, and may be retried later.
+            if (jpeg == null || verdict == null || verdict.source == VerdictSource.Unavailable) return@launch
+            rememberImage(src, covered)
+            // Only images over the block threshold become incidents; suggestive ones are covered
+            // quietly, so a page of borderline thumbnails doesn't flood the parent with reports.
             if (page != pageAtStart || ids.isEmpty()) {
-                if (verdict.blocked) reportImage(pageUrl, verdict, jpeg)
+                if (verdict.blocked) reportImage(pageUrl, verdict, jpeg, pageAtStart)
                 return@launch
             }
-            if (verdict.blocked) {
+            if (covered) {
                 _commands.trySend(BrowserCommand.CoverImages(ids))
-                reportImage(pageUrl, verdict, jpeg)
+                if (verdict.blocked) reportImage(pageUrl, verdict, jpeg, pageAtStart)
             } else {
                 _commands.trySend(BrowserCommand.RevealImages(ids))
             }
         }
     }
 
-    private suspend fun reportImage(pageUrl: String, verdict: Verdict, jpeg: ByteArray) {
+    /** One image incident per page: a results page full of harmful thumbnails is one report. */
+    private suspend fun reportImage(pageUrl: String, verdict: Verdict, jpeg: ByteArray, forPage: Int) {
+        if (imageIncidentPage == forPage) return
+        imageIncidentPage = forPage
         // The classified image itself is the evidence (a screenshot would only show it blurred).
         family.reportIncident(incident(pageUrl, verdict, ContentKind.Image, nowProvider()), jpeg)
     }
 
+    /**
+     * Waits until fewer than [MAX_IMAGE_CHECKS_PER_MINUTE] image checks started in the last minute.
+     * The Worker allows 60 calls a minute per account for text, site names and images together,
+     * so images keep a share and page text and site checks are never starved by a long scroll.
+     */
+    private suspend fun awaitImageSlot() {
+        while (true) {
+            val now = nowProvider().toEpochMilli()
+            while (imageCheckTimes.isNotEmpty() && now - imageCheckTimes.first() >= 60_000) imageCheckTimes.removeFirst()
+            if (imageCheckTimes.size < MAX_IMAGE_CHECKS_PER_MINUTE) {
+                imageCheckTimes.addLast(now)
+                return
+            }
+            delay(60_000 - (now - imageCheckTimes.first()) + 50)
+        }
+    }
+
+    /**
+     * Images in Surfia's browser are covered more strictly than pages or apps are blocked: Jev
+     * scores suggestive photos (couples in bed, partial nudity) 0.2–0.45 pornografi, ordinary
+     * photos ~0.00. Covering one image costs the child little, so any negative category at
+     * [IMAGE_COVER_THRESHOLD] covers it. Parent rules (source Rule) are followed as they are.
+     */
+    private fun shouldCoverImage(verdict: Verdict): Boolean {
+        if (verdict.blocked) return true
+        if (verdict.source == VerdictSource.Rule) return false
+        return verdict.probabilities.any { (category, p) -> category.isNegative && p >= IMAGE_COVER_THRESHOLD }
+    }
+
     private fun rememberImage(src: String, blocked: Boolean) {
-        imageResults[src] = blocked
+        imageResults[imageKey(src)] = blocked
         if (imageResults.size > MAX_REMEMBERED_IMAGES) imageResults.remove(imageResults.keys.first())
+        // Only http(s) sources reach shouldInterceptRequest; data: URIs would just hold memory.
+        if (blocked && isWebUrl(src)) {
+            blockedImageSources += src
+            if (blockedImageSources.size > MAX_REMEMBERED_IMAGES) {
+                blockedImageSources.iterator().let { it.next(); it.remove() }
+            }
+        }
     }
 
     private fun markPageSafe() {
@@ -341,11 +559,16 @@ class BrowserViewModel(
         }
     }
 
-    private fun showBlockPage(url: String, category: ContentCategory, committed: Boolean) {
+    private fun showBlockPage(
+        url: String,
+        category: ContentCategory,
+        committed: Boolean,
+        reason: BlockReason = BlockReason.DetectedPage,
+    ) {
         if (_state.value.blocked == null) statusBeforeBlock = _state.value.status
         _state.update {
             it.copy(
-                blocked = BlockedPage(url, category, committed),
+                blocked = BlockedPage(url, category, committed, reason),
                 status = PageStatus.Blocked,
                 url = if (committed) url else it.url,
             )
@@ -382,22 +605,47 @@ class BrowserViewModel(
     )
 
     private fun logVisit(url: String, title: String, category: ContentCategory, blocked: Boolean, now: Instant) {
-        val visit = Visit(
-            id = "",
-            childId = childId,
-            url = url,
-            domain = normalizeDomain(url),
-            title = title,
-            category = category,
-            blocked = blocked,
-            sourceApp = null,
-            createdAt = now,
-        )
+        val visit = visit(url, title, category, blocked, now)
         viewModelScope.launch { family.logVisit(visit) }
     }
 
-    private companion object {
+    private fun visit(url: String, title: String, category: ContentCategory, blocked: Boolean, now: Instant) = Visit(
+        id = "",
+        childId = childId,
+        url = url,
+        domain = normalizeDomain(url),
+        title = title,
+        category = category,
+        blocked = blocked,
+        sourceApp = null,
+        createdAt = now,
+    )
+
+    /** "judi blocked (judi 0.72, pornografi 0.03, …) via Jev", for the debug trace. */
+    private fun Verdict.describe(): String {
+        val top = probabilities.entries.sortedByDescending { it.value }.take(3)
+            .joinToString { "${it.key.id} ${"%.2f".format(java.util.Locale.ROOT, it.value)}" }
+        if (source == VerdictSource.Unavailable) return "not judged (Jev didn't answer): stays hidden"
+        return "${category.id} ${if (blocked) "BLOCKED" else "shown"} ($top) via $source"
+    }
+
+    internal companion object {
         const val SCREENSHOT_TIMEOUT_MS = 2_000L
         const val MAX_REMEMBERED_IMAGES = 500
+        const val MAX_PARALLEL_IMAGE_CHECKS = 3
+
+        /** A negative probability at or above this covers an image in the browser (see shouldCoverImage). */
+        const val IMAGE_COVER_THRESHOLD = 0.2f
+
+        /** Image checks started per minute; the rest of the Worker's 60 a minute is for text and sites. */
+        const val MAX_IMAGE_CHECKS_PER_MINUTE = 30
+
+        /** Waits before asking again about an image Jev didn't answer for. */
+        val IMAGE_RETRY_DELAYS_MS = longArrayOf(3_000, 10_000)
+
+        /** Safe text with at least this many letters counts as the whole page. */
+        const val FULL_TEXT_LETTERS = 600
+        const val MIN_TEXT_GROWTH = 200
+        const val MAX_TEXT_CHECKS = 3
     }
 }
