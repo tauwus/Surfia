@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pengaturan: the child device's settings, opened from the gear on the Savior screen (Figma 456:121). -->
+    <string name="pengaturan_title">Pengaturan</string>
+    <string name="pengaturan_back_label">Savior</string>
+    <string name="pengaturan_open_cd">Buka pengaturan</string>
+    <string name="pengaturan_child_role">Perangkat Anak · %1$s</string>
+    <string name="pengaturan_info_heading">Informasi &amp; Aktivitas</string>
+    <string name="pengaturan_history">Riwayat</string>
+    <string name="pengaturan_history_desc">Lihat aktivitas website di perangkat ini</string>
+    <string name="pengaturan_account_heading">Akun</string>
+
+    <!-- Riwayat: every website visit of this child, newest first, grouped by day (Figma 439:139). -->
+    <string name="riwayat_title">Riwayat</string>
+    <string name="riwayat_search_hint">Telusuri Histori</string>
+    <string name="riwayat_empty">Belum ada aktivitas website yang tercatat.</string>
+    <string name="riwayat_no_match">Tidak ada riwayat yang cocok.</string>
+
+    <!-- Tentang Surfia (Figma 435:21 and 451:260). -->
+    <string name="tentang_title">Tentang Surfia</string>
+    <string name="tentang_app_name">Surfia</string>
+    <string name="tentang_version">Versi %1$s</string>
+</resources>

@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -75,6 +77,11 @@ fun SaviorScreen(
     onOpenAccessibility: () -> Unit = {},
     /** Opens Surfia's browser; null hides the button (e.g. in previews of the bare switch). */
     onOpenBrowser: (() -> Unit)? = null,
+    /**
+     * Opens Pengaturan from the gear at the top right (Figma 439:133). The gear only shows while
+     * Savior is off; null hides it.
+     */
+    onOpenSettings: (() -> Unit)? = null,
 ) {
     // Switched on but nothing is checked: say so instead of a green "Aktif".
     val notRunning = isActive && !serviceRunning
@@ -181,6 +188,37 @@ fun SaviorScreen(
                 )
             }
         }
+        if (onOpenSettings != null && !isActive) {
+            SettingsGear(
+                onClick = onOpenSettings,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(top = 16.dp, end = 17.dp),
+            )
+        }
+    }
+}
+
+/**
+ * The gear button (Figma 439:133): a 46dp cream square with 4dp corners and the 58dp gear
+ * picture centered on it, spilling over its edges as in Figma.
+ */
+@Composable
+private fun SettingsGear(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(46.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(SaviorCream)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painter = painterResource(R.drawable.savior_ic_gear),
+            contentDescription = stringResource(R.string.pengaturan_open_cd),
+            modifier = Modifier.requiredSize(58.dp),
+        )
     }
 }
 
@@ -293,6 +331,6 @@ private val TitleStyle = ArimoStyles.heading.copy(fontSize = 34.sp, lineHeight =
 @Composable
 private fun AktifkanSaviorScreenPreview() {
     SurfiaTheme {
-        AktifkanSaviorScreen(onActivate = {})
+        SaviorScreen(isActive = false, onToggle = {}, onOpenSettings = {})
     }
 }
