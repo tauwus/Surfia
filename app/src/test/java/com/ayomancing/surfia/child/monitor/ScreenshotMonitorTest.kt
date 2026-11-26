@@ -125,6 +125,31 @@ class ScreenshotMonitorTest {
         assertTrue(family.incidents.isEmpty())
     }
 
+    @Test
+    fun `a suggestive frame above the screenshot threshold blocks even when verdict blocked is false`() = runTest {
+        classifier.imageVerdict = {
+            imageCalls++
+            com.ayomancing.surfia.classifier.Verdict(
+                category = ContentCategory.Aman,
+                confidence = 0.6f,
+                probabilities = mapOf(
+                    ContentCategory.Aman to 0.6f,
+                    ContentCategory.Pornografi to 0.38f,
+                    ContentCategory.Judi to 0.01f,
+                    ContentCategory.Kekerasan to 0.01f,
+                ),
+                blocked = false,
+                source = VerdictSource.Jev,
+            )
+        }
+        monitor.onScreenshot(TIKTOK, frame(1, negative = false))
+
+        assertEquals(listOf(BlockedContent("", ContentCategory.Pornografi, TIKTOK, BlockReason.DetectedApp)), blocks)
+        val (incident, _) = family.incidents.single()
+        assertEquals(ContentCategory.Pornografi, incident.category)
+        assertEquals(0.38f, incident.confidence)
+    }
+
     private companion object {
         const val TIKTOK = "com.zhiliaoapp.musically"
 

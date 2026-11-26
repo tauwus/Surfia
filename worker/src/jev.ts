@@ -48,26 +48,28 @@ const TEXT_INSTRUCTIONS =
 const IMAGE_INSTRUCTIONS =
   "Which category best describes the image in `image`, for a parental-control filter protecting " +
   "children under 13 in Indonesia? `url` is the page or app where the image was shown, when it " +
-  "is known. Judge what the image shows, photo or drawing alike. Sexual or intimate scenes are " +
-  "pornografi for a child even when nobody is naked and even on a health or education site.";
+  "is known. Judge what the image shows, photo or drawing alike. Sexual, suggestive, or scantily " +
+  "clad scenes (including bikinis, revealing swimwear, or cleavage) are pornografi for a child " +
+  "even when nobody is naked and even on a health or education site.";
 
 /**
  * Criteria for images: stricter than for text. Text about sex education is fine for a child,
- * but a photo of a couple in bed is not, so intimate and suggestive pictures count as pornografi.
+ * but a photo of a couple in bed or scantily clad / bikini content on social media is not,
+ * so intimate, revealing, and suggestive pictures count as pornografi.
  */
 const IMAGE_CRITERIA: Record<Category, string> = {
   ...CRITERIA,
   aman:
-    "Safe for a child: people, families and children in everyday situations (also at the beach " +
-    "or a swimming pool in ordinary swimwear), babies, friends hugging, school, news photos, " +
-    "food, nature, products, logos, text, maps, games, sports and medical or anatomy diagrams " +
-    "without sexual context.",
+    "Safe for a child: people, families and children in everyday clothed situations, babies, " +
+    "friends hugging, school, news photos, food, nature, products, logos, text, maps, games, " +
+    "sports and medical or anatomy diagrams without sexual context.",
   pornografi:
-    "Sexual or suggestive content (18+): nudity or partial nudity, exposed breasts, buttocks or " +
-    "genitals, lingerie or underwear shown sexually, sexual acts or poses, couples in bed or " +
+    "Sexual, revealing, or suggestive content (18+): nudity or partial nudity, exposed breasts, " +
+    "cleavage, buttocks or genitals, bikinis, revealing swimwear or beachwear, lingerie or " +
+    "underwear, skimpy or sexually suggestive outfits, sexual acts or poses, couples in bed or " +
     "under a blanket, couples undressed or embracing intimately, passionate or sensual kissing, " +
-    "erotic or seductive poses, sex toys, porn thumbnails, hentai, or drawings and cartoons of " +
-    "any of these.",
+    "erotic, seductive or thirst-trap poses, sex toys, porn thumbnails, hentai, or drawings and " +
+    "cartoons of any of these.",
 };
 
 const DOMAIN_INSTRUCTIONS =

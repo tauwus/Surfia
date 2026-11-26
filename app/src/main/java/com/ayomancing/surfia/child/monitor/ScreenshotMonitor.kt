@@ -6,6 +6,7 @@ import com.ayomancing.surfia.classifier.ImageFormat
 import com.ayomancing.surfia.classifier.Verdict
 import com.ayomancing.surfia.classifier.VerdictSource
 import com.ayomancing.surfia.data.FamilyRepository
+import com.ayomancing.surfia.data.model.ContentCategory
 import com.ayomancing.surfia.data.model.ContentKind
 import com.ayomancing.surfia.data.model.Decision
 import com.ayomancing.surfia.data.model.Incident
@@ -80,12 +81,25 @@ class ScreenshotMonitor(
         verdict ?: return
         val top = verdict.probabilities.entries.sortedByDescending { it.value }.take(3)
             .joinToString { "${it.key.id} ${"%.2f".format(java.util.Locale.ROOT, it.value)}" }
-        log("screenshot of $packageName: ${verdict.category.id} blocked=${verdict.blocked} ($top) source=${verdict.source}")
-        if (!verdict.blocked || child() == null) return
+        val category = blockedCategory(verdict)
+        log("screenshot of $packageName: ${verdict.category.id} blocked=${category != null} ($top) source=${verdict.source}")
+        if (category == null || child() == null) return
 
         blockedUntil[packageName] = nowProvider().plus(blockCooldown)
-        onBlock(BlockedContent(url = "", category = verdict.category, packageName = packageName, reason = BlockReason.DetectedApp))
-        family.reportIncident(incident(who, packageName, verdict, nowProvider()), screenshot = jpeg)
+        onBlock(BlockedContent(url = "", category = category, packageName = packageName, reason = BlockReason.DetectedApp))
+        family.reportIncident(incident(who, packageName, verdict, category, nowProvider()), screenshot = jpeg)
+    }
+
+    /**
+     * Suggestive/soft-porn frames in social apps often score 0.35–0.59 on a negative category
+     * while Aman still sits above 0.4. Block any frame whose top negative probability reaches
+     * [SCREENSHOT_BLOCK_THRESHOLD].
+     */
+    private fun blockedCategory(verdict: Verdict): ContentCategory? {
+        if (verdict.blocked) return verdict.category
+        if (verdict.source == VerdictSource.Unavailable) return null
+        val topNegative = verdict.probabilities.filterKeys { it.isNegative }.maxByOrNull { it.value } ?: return null
+        return topNegative.key.takeIf { topNegative.value >= SCREENSHOT_BLOCK_THRESHOLD }
     }
 
     private fun cooling(packageName: String, now: Instant): Boolean {
@@ -97,15 +111,21 @@ class ScreenshotMonitor(
         return true
     }
 
-    private fun incident(who: MonitoredChild, packageName: String, verdict: Verdict, now: Instant) = Incident(
+    private fun incident(
+        who: MonitoredChild,
+        packageName: String,
+        verdict: Verdict,
+        category: ContentCategory,
+        now: Instant,
+    ) = Incident(
         id = "",
         childId = who.id,
         childName = who.name,
         // Apps have no URL; the package is the source and stands in for the domain in reports.
         url = "",
         domain = packageName,
-        category = verdict.category,
-        confidence = verdict.confidence,
+        category = category,
+        confidence = verdict.probabilities[category] ?: verdict.confidence,
         kind = ContentKind.Image,
         screenshotPath = null,
         sourceApp = packageName,
@@ -113,4 +133,9 @@ class ScreenshotMonitor(
         createdAt = now,
         decision = Decision.Pending,
     )
+
+    companion object {
+        /** Negative probability threshold for blocking in-app screenshots (stricter than 0.6). */
+        const val SCREENSHOT_BLOCK_THRESHOLD = 0.35f
+    }
 }
