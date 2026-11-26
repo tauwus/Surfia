@@ -29,6 +29,13 @@ sealed interface Route : NavKey {
     /** Surfia's child browser, opened on [url] ("" for the start page). */
     @Serializable data class Browser(val childId: String, val url: String = "") : Route
     @Serializable data object ContentBlocked : Route
+    /** The child device's settings, from the gear on the Savior screen while Savior is off. */
+    @Serializable data class Pengaturan(val childId: String) : Route
+    /** Every website visit of this child, grouped by day (read only). */
+    @Serializable data class Riwayat(val childId: String) : Route
+
+    // Both sides: the app's name and version (from Profil and from Pengaturan)
+    @Serializable data object TentangSurfia : Route
 
     // Parent: the three bottom-bar tabs
     @Serializable data object Home : Route
