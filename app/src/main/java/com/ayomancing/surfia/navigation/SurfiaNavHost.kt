@@ -15,11 +15,16 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.ayomancing.surfia.data.model.DeviceRole
 import com.ayomancing.surfia.di.appContainer
+import com.ayomancing.surfia.notifications.PushTokenRegistrar
 import com.ayomancing.surfia.ui.components.SurfiaTab
 import com.ayomancing.surfia.ui.screens.child.ContentBlockedScreen
 import com.ayomancing.surfia.ui.screens.onboarding.PilihPenggunaScreen
 import com.ayomancing.surfia.ui.screens.onboarding.UserRole
 import com.ayomancing.surfia.ui.screens.onboarding.WelcomeScreen
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /**
  * The whole app's navigation: one Navigation 3 back stack.
@@ -50,8 +55,11 @@ fun SurfiaNavHost(
     onPasswordResetOpened: () -> Unit = {},
     browserUrl: String? = null,
     onBrowserOpened: () -> Unit = {},
+    incidentId: String? = null,
+    onIncidentOpened: () -> Unit = {},
 ) {
-    val container = LocalContext.current.appContainer
+    val context = LocalContext.current
+    val container = context.appContainer
     val start = remember {
         startRoutes(
             signedIn = container.auth.account.value != null,
@@ -78,6 +86,40 @@ fun SurfiaNavHost(
                 backStack.resetTo(Route.Login)
             }
         }
+    }
+
+    // Keep the device's FCM token registered in Firestore for the active account + role.
+    LaunchedEffect(container) {
+        combine(
+            container.auth.account.map { it?.uid }.distinctUntilChanged(),
+            container.session.role,
+        ) { uid, role -> uid to role }
+            .distinctUntilChanged()
+            .collectLatest { (uid, role) ->
+                if (uid != null && role != null) {
+                    PushTokenRegistrar.register(container)
+                }
+            }
+    }
+
+    // Demo mode has no Cloud Worker to push FCM: show local notifications for new incidents.
+    LaunchedEffect(container) {
+        container.auth.account.map { it?.uid }.distinctUntilChanged().collectLatest { uid ->
+            if (uid != null) {
+                PushTokenRegistrar.localIncidentAlerts(this, container, context)
+            }
+        }
+    }
+
+    // An incident notification was tapped (MainActivity): open Lakukan Tindakan.
+    LaunchedEffect(incidentId) {
+        val id = incidentId ?: return@LaunchedEffect
+        if (container.auth.account.value != null &&
+            (backStack.lastOrNull() as? Route.LakukanTindakan)?.requestId != id
+        ) {
+            backStack.navigate(Route.LakukanTindakan(id))
+        }
+        onIncidentOpened()
     }
 
     // A password-reset link was opened (MainActivity). Forget it once it is on the stack, so

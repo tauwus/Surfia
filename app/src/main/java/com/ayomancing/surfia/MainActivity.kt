@@ -17,6 +17,7 @@ import androidx.lifecycle.lifecycleScope
 import com.ayomancing.surfia.data.EmailActionLink
 import com.ayomancing.surfia.di.appContainer
 import com.ayomancing.surfia.navigation.SurfiaNavHost
+import com.ayomancing.surfia.notifications.SurfiaIntents
 import com.ayomancing.surfia.ui.theme.SurfiaTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity() {
     /** The code of a password-reset link waiting to be opened by SurfiaNavHost. */
     private val passwordResetCode = MutableStateFlow<String?>(null)
     private val browserUrl = MutableStateFlow<String?>(null)
+    private val openIncidentId = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,11 +46,14 @@ class MainActivity : ComponentActivity() {
             SurfiaTheme {
                 val resetCode by passwordResetCode.collectAsState()
                 val openUrl by browserUrl.collectAsState()
+                val incidentId by openIncidentId.collectAsState()
                 SurfiaNavHost(
                     passwordResetCode = resetCode,
                     onPasswordResetOpened = { passwordResetCode.value = null },
                     browserUrl = openUrl,
                     onBrowserOpened = { browserUrl.value = null },
+                    incidentId = incidentId,
+                    onIncidentOpened = { openIncidentId.value = null },
                 )
             }
         }
@@ -56,6 +61,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             handleEmailLink(intent)
             handleBrowserRequest(intent)
+            handleIncidentIntent(intent)
         }
     }
 
@@ -64,6 +70,14 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         handleEmailLink(intent)
         handleBrowserRequest(intent)
+        handleIncidentIntent(intent)
+    }
+
+    /** [SurfiaIntents.openIncident]: parent tapped an incident notification. */
+    private fun handleIncidentIntent(intent: Intent?) {
+        val id = SurfiaIntents.incidentIdOf(intent) ?: return
+        intent?.removeExtra(SurfiaIntents.EXTRA_INCIDENT_ID)
+        openIncidentId.value = id
     }
 
     /** [openInBrowser]: a web page to show in Surfia's browser (http(s) only). */

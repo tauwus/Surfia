@@ -96,6 +96,23 @@
             android:launchMode="singleTask"
             android:taskAffinity="com.ayomancing.surfia.blocked"
             android:theme="@style/Theme.Surfia" />
+        <!-- Receives FCM data messages for parent incident alerts (Fungsi 2). -->
+        <service
+            android:name=".notifications.SurfiaMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- Handles Blokir / Izinkan action buttons directly from incident notifications. -->
+        <receiver
+            android:name=".notifications.DecisionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.ayomancing.surfia.action.BLOCK_INCIDENT" />
+                <action android:name="com.ayomancing.surfia.action.ALLOW_INCIDENT" />
+            </intent-filter>
+        </receiver>
         <!-- Screen gallery for development. Listed after MainActivity so Android Studio's
              "default activity" stays MainActivity; disabled in release builds. -->
         <activity
