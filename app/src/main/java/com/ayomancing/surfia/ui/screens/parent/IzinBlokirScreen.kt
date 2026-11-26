@@ -285,14 +285,20 @@ private fun ScopeCard(title: String, detail: String, onClick: () -> Unit) {
     }
 }
 
-/** 44dp white field, grey outline, 8dp corners, search icon and Inter 12 text. */
+/**
+ * 44dp white field, grey outline, 8dp corners, search icon and Inter 12 text. Also used by
+ * Riwayat (Figma 439:209) with its own [hint].
+ */
 @Composable
-private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
+internal fun SearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    hint: String = stringResource(R.string.izin_blokir_search_hint),
+) {
     val colors = SurfiaTheme.colors
     val shape = RoundedCornerShape(8.dp)
     val textStyle = MaterialTheme.typography.labelMedium
     val keyboard = LocalSoftwareKeyboardController.current
-    val hint = stringResource(R.string.izin_blokir_search_hint)
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,

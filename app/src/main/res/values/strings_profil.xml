@@ -16,6 +16,9 @@
     <string name="profil_setting_password_desc">Jaga keamanan akun Anda</string>
     <string name="profil_setting_help">Pusat bantuan</string>
     <string name="profil_setting_help_desc">Panduan dan hubungi kami</string>
+    <string name="profil_other_heading">Lainnya</string>
+    <string name="profil_setting_about">Tentang Surfia</string>
+    <string name="profil_setting_about_desc">Informasi aplikasi</string>
     <string name="profil_logout">Keluar</string>
     <string name="profil_app_version">Surfia · Versi %1$s</string>
     <string name="profil_sample_note">Informasi akun di atas adalah contoh.</string>

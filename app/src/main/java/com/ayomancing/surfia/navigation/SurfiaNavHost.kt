@@ -13,6 +13,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.ayomancing.surfia.BuildConfig
 import com.ayomancing.surfia.data.model.DeviceRole
 import com.ayomancing.surfia.di.appContainer
 import com.ayomancing.surfia.notifications.PushTokenRegistrar
@@ -21,6 +22,7 @@ import com.ayomancing.surfia.ui.screens.child.ContentBlockedScreen
 import com.ayomancing.surfia.ui.screens.onboarding.PilihPenggunaScreen
 import com.ayomancing.surfia.ui.screens.onboarding.UserRole
 import com.ayomancing.surfia.ui.screens.onboarding.WelcomeScreen
+import com.ayomancing.surfia.ui.screens.shared.TentangSurfiaScreen
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -238,7 +240,27 @@ fun SurfiaNavHost(
             // Child device
 
             entry<Route.Savior> { route ->
-                SaviorRoute(route.childId, onOpenBrowser = { backStack.navigate(Route.Browser(route.childId)) })
+                SaviorRoute(
+                    route.childId,
+                    onOpenBrowser = { backStack.navigate(Route.Browser(route.childId)) },
+                    onOpenSettings = { backStack.navigate(Route.Pengaturan(route.childId)) },
+                )
+            }
+            entry<Route.Pengaturan> { route ->
+                PengaturanRoute(
+                    childId = route.childId,
+                    onBack = { backStack.pop() },
+                    onOpenRiwayat = { backStack.navigate(Route.Riwayat(route.childId)) },
+                    onOpenTentang = { backStack.navigate(Route.TentangSurfia) },
+                    // Only after the parent's password was checked.
+                    onLoggedOut = signOut,
+                )
+            }
+            entry<Route.Riwayat> { route ->
+                RiwayatRoute(childId = route.childId, onBack = { backStack.pop() })
+            }
+            entry<Route.TentangSurfia> {
+                TentangSurfiaScreen(appVersion = BuildConfig.VERSION_NAME, onBack = { backStack.pop() })
             }
             entry<Route.Browser> { route ->
                 BrowserRoute(route.childId, route.url, onExit = { backStack.pop() })
@@ -265,6 +287,7 @@ fun SurfiaNavHost(
                 ProfilRoute(
                     onOpenIzinBlokir = { backStack.navigate(Route.IzinBlokir) },
                     onOpenNotifikasi = { backStack.navigate(Route.Notifikasi) },
+                    onOpenTentang = { backStack.navigate(Route.TentangSurfia) },
                     onLogout = signOut,
                     onTabSelect = onTabSelect,
                 )
