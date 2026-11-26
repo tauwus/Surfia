@@ -231,7 +231,7 @@ fun PilihAnakRoute(onChildChosen: (childId: String) -> Unit) {
 
 /** The child device's own screen: its Savior switch, and the way into Surfia's browser. */
 @Composable
-fun SaviorRoute(childId: String, onOpenBrowser: () -> Unit) {
+fun SaviorRoute(childId: String, onOpenBrowser: () -> Unit, onOpenSettings: () -> Unit) {
     val container = LocalContext.current.appContainer
     val vm = viewModel(key = childId) { SaviorViewModel(container.family, childId, container.auth) }
     ShowMessages(vm)
@@ -250,6 +250,7 @@ fun SaviorRoute(childId: String, onOpenBrowser: () -> Unit) {
             context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         },
         onOpenBrowser = onOpenBrowser,
+        onOpenSettings = onOpenSettings,
     )
     if (askingPassword && active) {
         ParentPasswordDialog(

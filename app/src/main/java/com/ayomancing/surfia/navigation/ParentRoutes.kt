@@ -130,6 +130,7 @@ fun DataAnakRoute(onOpenReport: (childId: String) -> Unit, onTabSelect: (SurfiaT
 fun ProfilRoute(
     onOpenIzinBlokir: () -> Unit,
     onOpenNotifikasi: () -> Unit,
+    onOpenTentang: () -> Unit,
     onLogout: () -> Unit,
     onTabSelect: (SurfiaTab) -> Unit,
 ) {
@@ -163,6 +164,7 @@ fun ProfilRoute(
                 ProfilSetting.Notifikasi -> onOpenNotifikasi()
                 ProfilSetting.UbahKataSandi -> vm.sendPasswordReset()
                 ProfilSetting.PusatBantuan -> comingSoon()
+                ProfilSetting.TentangSurfia -> onOpenTentang()
             }
         },
         onLogout = onLogout,

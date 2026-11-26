@@ -27,6 +27,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import com.ayomancing.surfia.ui.screens.child.BlockedImageCover
 import com.ayomancing.surfia.ui.screens.child.ContentBlockedScreen
+import com.ayomancing.surfia.ui.screens.child.PengaturanScreen
+import com.ayomancing.surfia.ui.screens.child.RiwayatDay
+import com.ayomancing.surfia.ui.screens.child.RiwayatScreen
+import com.ayomancing.surfia.ui.screens.shared.TentangSurfiaScreen
 import com.ayomancing.surfia.ui.screens.child.LakukanTindakanScreen
 import com.ayomancing.surfia.ui.screens.child.SaviorScreen
 import com.ayomancing.surfia.ui.screens.onboarding.ChildOption
@@ -99,8 +103,34 @@ val galleryEntries: List<GalleryEntry> = listOf(
     },
     GalleryEntry("Savior (tap tombolnya)") {
         var active by remember { mutableStateOf(false) }
-        SaviorScreen(isActive = active, onToggle = { active = !active })
+        SaviorScreen(isActive = active, onToggle = { active = !active }, onOpenSettings = {})
     },
+    GalleryEntry("Pengaturan (anak)") {
+        PengaturanScreen(
+            childName = "Budi",
+            childAge = "6 tahun",
+            appVersion = "1.0",
+            onBack = {},
+            onOpenRiwayat = {},
+            onOpenTentang = {},
+            onLogout = {},
+        )
+    },
+    GalleryEntry("Riwayat (anak)") {
+        var query by remember { mutableStateOf("") }
+        val day = RiwayatDay(
+            key = "today",
+            title = "Hari ini · Jumat, 27 November 2026",
+            items = listOf(
+                ActivityItem("1", "www.wikipedia.com", "Jumat, 27 November 2026 10:27 WIB", isPositive = true, isBlocked = false),
+                ActivityItem("2", "situs-judi.example", "Jumat, 27 November 2026 07:00 WIB", isPositive = false, isBlocked = true),
+            ),
+        )
+        val shown = listOf(day.copy(items = day.items.filter { it.domain.contains(query.trim(), ignoreCase = true) }))
+            .filter { it.items.isNotEmpty() }
+        RiwayatScreen(query = query, onQueryChange = { query = it }, days = shown, hasHistory = true, onBack = {})
+    },
+    GalleryEntry("Tentang Surfia") { TentangSurfiaScreen(appVersion = "1.0", onBack = {}) },
     GalleryEntry("Konten diblokir") { ContentBlockedScreen(onClose = {}) },
     GalleryEntry("Gambar diblokir (tile di browser)") {
         Box(Modifier.fillMaxSize().background(Color(0xFF20232A)), contentAlignment = Alignment.Center) {
