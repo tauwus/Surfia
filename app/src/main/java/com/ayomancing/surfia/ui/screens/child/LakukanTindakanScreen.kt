@@ -129,22 +129,23 @@ fun LakukanTindakanScreen(
                     .padding(horizontal = 25.dp),
                 verticalArrangement = Arrangement.spacedBy(13.dp),
             ) {
-                ActionButton(
-                    text = stringResource(
-                        when (scope) {
-                            DecisionScope.Page -> R.string.tindakan_block
-                            DecisionScope.Site -> R.string.tindakan_block_site
-                            DecisionScope.App -> R.string.tindakan_block_app
-                        },
-                    ),
-                    color = SurfiaTheme.colors.blocked.main,
-                    onClick = onBlockAccess,
-                )
                 if (scope == DecisionScope.App && onBlockApp != null) {
                     ActionButton(
                         text = stringResource(R.string.tindakan_block_whole_app, domain),
-                        color = SurfiaTheme.colors.blocked.onContainer,
+                        color = SurfiaTheme.colors.blocked.main,
                         onClick = onBlockApp,
+                    )
+                } else {
+                    ActionButton(
+                        text = stringResource(
+                            when (scope) {
+                                DecisionScope.Page -> R.string.tindakan_block
+                                DecisionScope.Site -> R.string.tindakan_block_site
+                                DecisionScope.App -> R.string.tindakan_block_app
+                            },
+                        ),
+                        color = SurfiaTheme.colors.blocked.main,
+                        onClick = onBlockAccess,
                     )
                 }
                 ActionButton(
