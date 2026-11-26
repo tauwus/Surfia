@@ -1,6 +1,6 @@
 {
   "name": "surfia-worker",
-  "description": "Surfia backend on Cloudflare Workers (free plan): Jev classification and incident push notifications",
+  "description": "Surfia backend on Cloudflare Workers (free plan): Gemini LLM classification and incident push notifications",
   "private": true,
   "type": "module",
   "scripts": {

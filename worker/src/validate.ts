@@ -1,7 +1,7 @@
 import { ApiError } from "./errors";
-import type { JevImageFormat } from "./jev";
+import type { ImageContext, ImageFormat } from "./config";
 
-/** Page text sent to Jev is cut to this many characters after collapsing whitespace. */
+/** Page text sent to the LLM is cut to this many characters after collapsing whitespace. */
 export const MAX_TEXT_CHARS = 12_000;
 /**
  * 2 MB of base64 (about 1.5 MB of image). The app sends JPEGs of at most 1568 px, far below this;
@@ -24,8 +24,10 @@ export interface DomainRequest {
 
 export interface ImageRequest {
   imageBase64: string;
-  format: JevImageFormat;
+  format: ImageFormat;
   url?: string;
+  /** "page" (an image in Surfia's browser, the default) or "screen" (a screenshot of an app). */
+  context: ImageContext;
 }
 
 /** Collapses every whitespace run to one space, trims, and cuts to [MAX_TEXT_CHARS]. */
@@ -78,7 +80,7 @@ export function parseImageRequest(data: unknown): ImageRequest {
   if (input.imageBase64.length > MAX_IMAGE_BASE64_CHARS + 64) {
     throw tooLarge();
   }
-  // Jev wants plain base64 without a data: prefix or line breaks.
+  // Gemini wants plain base64 without a data: prefix or line breaks.
   const imageBase64 = input.imageBase64.replace(DATA_URI_PREFIX, "").replace(/\s+/g, "");
   if (imageBase64.length === 0) {
     throw new ApiError("invalid-argument", "`imageBase64` is empty.");
@@ -87,20 +89,26 @@ export function parseImageRequest(data: unknown): ImageRequest {
     throw tooLarge();
   }
   // Only the length and the head are checked: scanning megabytes with a regex costs CPU time the
-  // free plan doesn't have. Jev rejects malformed data anyway.
+  // free plan doesn't have. Gemini rejects malformed data anyway.
   if (imageBase64.length % 4 !== 0 || !BASE64_PATTERN.test(imageBase64.slice(0, 1024))) {
     throw new ApiError("invalid-argument", "`imageBase64` is not valid base64.");
   }
   if (!hasMagicBytes(imageBase64, format)) {
     throw new ApiError("invalid-argument", `Image data is not a ${format === "png" ? "PNG" : "JPEG"} file.`);
   }
-  return { imageBase64, format, url: parseUrl(input.url) };
+  return { imageBase64, format, url: parseUrl(input.url), context: parseContext(input.context) };
 }
 
-function parseFormat(value: unknown): JevImageFormat {
+function parseFormat(value: unknown): ImageFormat {
   if (value === "png") return "png";
-  if (value === "jpeg" || value === "jpg") return "jpg";
+  if (value === "jpeg" || value === "jpg") return "jpeg";
   throw new ApiError("invalid-argument", "`format` must be \"png\" or \"jpeg\".");
+}
+
+function parseContext(value: unknown): ImageContext {
+  if (value === undefined || value === null || value === "" || value === "page") return "page";
+  if (value === "screen") return "screen";
+  throw new ApiError("invalid-argument", "`context` must be \"page\" or \"screen\".");
 }
 
 function parseUrl(value: unknown): string | undefined {
@@ -112,8 +120,8 @@ function parseUrl(value: unknown): string | undefined {
   return url.length > 0 ? url : undefined;
 }
 
-/** Checks the file signature so a wrong `format` fails here instead of at Jev. */
-function hasMagicBytes(base64: string, format: JevImageFormat): boolean {
+/** Checks the file signature so a wrong `format` fails here instead of at Gemini. */
+function hasMagicBytes(base64: string, format: ImageFormat): boolean {
   let head: number[];
   try {
     head = Array.from(atob(base64.slice(0, 12)), (c) => c.charCodeAt(0));

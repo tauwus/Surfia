@@ -33,9 +33,12 @@ class SurfiaContentClassifierTest {
             return answer()
         }
 
-        override suspend fun classifyImage(base64: String, format: ImageFormat, url: String?): RemoteResult {
+        var lastImageContext: ImageContext? = null
+
+        override suspend fun classifyImage(base64: String, format: ImageFormat, url: String?, context: ImageContext): RemoteResult {
             imageCalls++
             lastImage = base64
+            lastImageContext = context
             return answer()
         }
 
@@ -143,7 +146,7 @@ class SurfiaContentClassifierTest {
         val below = classifier.classifyText("https://a.com", SAFE_TEXT + " satu")
         assertFalse(below.blocked)
         assertEquals(ContentCategory.Judi, below.category)
-        assertEquals(VerdictSource.Jev, below.source)
+        assertEquals(VerdictSource.Llm, below.source)
 
         remote.result = remoteResult(ContentCategory.Judi, 0.6f)
         val atThreshold = classifier.classifyText("https://a.com", SAFE_TEXT + " dua")
@@ -152,6 +155,49 @@ class SurfiaContentClassifierTest {
 
         remote.result = remoteResult(ContentCategory.Aman, 0.9f)
         assertFalse(classifier.classifyText("https://a.com", SAFE_TEXT + " tiga").blocked)
+    }
+
+    @Test
+    fun theLlmDecisionIsFollowedWithoutAThreshold() = runTest {
+        val remote = FakeRemote()
+        // A threshold nothing could reach: the decision alone counts.
+        val classifier = classifier(remote, threshold = 2f)
+
+        remote.result = decided(ContentCategory.Judi, RemoteAction.Block, notifyParent = false)
+        val blocked = classifier.classifyText("https://a.com", SAFE_TEXT + " satu")
+        assertTrue(blocked.blocked)
+        assertFalse(blocked.censor)
+        assertFalse(blocked.notifyParent)
+        assertEquals(ContentCategory.Judi, blocked.category)
+
+        remote.result = decided(ContentCategory.Pornografi, RemoteAction.Censor, notifyParent = true)
+        val censored = classifier.classifyImage("https://a.com", byteArrayOf(4), ImageFormat.Jpeg)
+        assertFalse(censored.blocked)
+        assertTrue(censored.censor)
+        assertTrue(censored.notifyParent)
+        assertEquals(ImageContext.Page, remote.lastImageContext)
+
+        // Aman is never hidden or reported, whatever the action says.
+        remote.result = decided(ContentCategory.Aman, RemoteAction.Block, notifyParent = true)
+        val safe = classifier.classifyText("https://a.com", SAFE_TEXT + " dua")
+        assertFalse(safe.hidden)
+        assertFalse(safe.notifyParent)
+    }
+
+    @Test
+    fun withoutADecisionAPageImageOverTheThresholdIsCoveredAndReported() = runTest {
+        // A Worker that only sends scores.
+        val remote = FakeRemote(remoteResult(ContentCategory.Pornografi, 0.9f))
+        val classifier = classifier(remote)
+
+        val image = classifier.classifyImage("https://a.com", byteArrayOf(5), ImageFormat.Jpeg)
+        assertFalse(image.blocked)
+        assertTrue(image.censor)
+        assertTrue(image.notifyParent)
+
+        val screen = classifier.classifyImage(null, byteArrayOf(6), ImageFormat.Jpeg, ImageContext.Screen)
+        assertTrue("an app screen is still blocked", screen.blocked)
+        assertEquals(ImageContext.Screen, remote.lastImageContext)
     }
 
     @Test
@@ -173,7 +219,7 @@ class SurfiaContentClassifierTest {
         assertEquals(ContentCategory.Judi, verdict.category)
         assertTrue(verdict.blocked)
 
-        // Fallback answers aren't cached: the next call tries Jev again.
+        // Fallback answers aren't cached: the next call tries the LLM again.
         classifier.classifyText("https://slot.example", JUDI_TEXT)
         assertEquals(2, remote.textCalls)
     }
@@ -208,7 +254,7 @@ class SurfiaContentClassifierTest {
         val second = classifier.classifyText("https://a.com/2", "  $SAFE_TEXT  ")
 
         assertEquals(1, remote.textCalls)
-        assertEquals(VerdictSource.Jev, first.source)
+        assertEquals(VerdictSource.Llm, first.source)
         assertEquals(VerdictSource.Cache, second.source)
         assertEquals(first.category, second.category)
         assertEquals(first.blocked, second.blocked)
@@ -255,8 +301,9 @@ class SurfiaContentClassifierTest {
         val first = classifier.classifyImage("https://a.com", image, ImageFormat.Png)
         val second = classifier.classifyImage("https://a.com", image, ImageFormat.Png)
 
-        assertTrue(first.blocked)
-        assertEquals(VerdictSource.Jev, first.source)
+        // A score over the threshold (no decision from the Worker) covers the image.
+        assertTrue(first.censor)
+        assertEquals(VerdictSource.Llm, first.source)
         assertEquals(VerdictSource.Cache, second.source)
         assertEquals(1, remote.imageCalls)
         assertEquals("base64-3", remote.lastImage)
@@ -292,6 +339,10 @@ class SurfiaContentClassifierTest {
                 "jackpot! Link alternatif tersedia. Togel, kasino live, taruhan bola."
 
         /** [category] gets [p]; the rest goes to Aman (or to Judi when [category] is Aman). */
+        fun decided(category: ContentCategory, action: RemoteAction, notifyParent: Boolean) = RemoteResult(
+            category, 1f, ContentCategory.entries.associateWith { if (it == category) 1f else 0f }, action, notifyParent,
+        )
+
         fun remoteResult(category: ContentCategory, p: Float): RemoteResult {
             val other = if (category == ContentCategory.Aman) ContentCategory.Judi else ContentCategory.Aman
             val probabilities = ContentCategory.entries.associateWith {
@@ -308,7 +359,7 @@ class SurfiaContentClassifierTest {
     // ---- Site names -----------------------------------------------------------------------------
 
     @Test
-    fun obviousSiteNamesAreBlockedWithoutAskingJev() = runTest {
+    fun obviousSiteNamesAreBlockedWithoutAskingLlm() = runTest {
         val remote = FakeRemote()
         val c = classifier(remote)
         for ((domain, category) in listOf(
@@ -329,7 +380,7 @@ class SurfiaContentClassifierTest {
     }
 
     @Test
-    fun lookalikeNamesAreLeftToJev() = runTest {
+    fun lookalikeNamesAreLeftToLlm() = runTest {
         val remote = FakeRemote()
         val c = classifier(remote)
         val names = listOf(
@@ -344,13 +395,13 @@ class SurfiaContentClassifierTest {
     }
 
     @Test
-    fun jevJudgesOtherNamesOnceAndFailuresAreNotKept() = runTest {
+    fun llmJudgesOtherNamesOnceAndFailuresAreNotKept() = runTest {
         val remote = FakeRemote(result = remoteResult(ContentCategory.Pornografi, 0.8f))
         val c = classifier(remote)
 
         val first = c.classifyDomain("situs-dewasa.example")!!
         assertTrue(first.blocked)
-        assertEquals(VerdictSource.Jev, first.source)
+        assertEquals(VerdictSource.Llm, first.source)
         assertEquals(VerdictSource.Cache, c.classifyDomain("situs-dewasa.example")!!.source)
         assertEquals(1, remote.domainCalls.size)
 

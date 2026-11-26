@@ -1,6 +1,7 @@
 package com.ayomancing.surfia.child.browser
 
 import com.ayomancing.surfia.classifier.ContentClassifier
+import com.ayomancing.surfia.classifier.ImageContext
 import com.ayomancing.surfia.classifier.ImageFormat
 import com.ayomancing.surfia.classifier.Verdict
 import com.ayomancing.surfia.classifier.VerdictSource
@@ -224,18 +225,13 @@ class BrowserViewModelTest {
     }
 
     @Test
-    fun `suggestive images under the block threshold are covered without a report`() = runTest {
+    fun `an image the llm censors is covered, and the parent is told only when it says so`() = runTest {
         classifier.imageVerdict = { bytes ->
-            val porn = when {
-                String(bytes).contains("ranjang") -> 0.31f
-                String(bytes).contains("tangan") -> 0.06f
-                else -> 0f
+            when {
+                String(bytes).contains("ranjang") -> censored(ContentCategory.Pornografi, notifyParent = false)
+                String(bytes).contains("iklan") -> censored(ContentCategory.Judi, notifyParent = true)
+                else -> verdict(ContentCategory.Aman, 1f, blocked = false)
             }
-            Verdict(
-                ContentCategory.Aman, 1f - porn,
-                mapOf(ContentCategory.Aman to 1f - porn, ContentCategory.Pornografi to porn),
-                blocked = false, source = VerdictSource.Jev,
-            )
         }
         val vm = viewModel()
         val commands = commandsOf(vm)
@@ -248,10 +244,57 @@ class BrowserViewModelTest {
                 PageImage("2", "https://cdn.test/tangan.jpg", 300, 300),
             ),
         )
+        assertEquals(ImageContext.Page, classifier.lastImageContext)
         assertTrue(BrowserCommand.CoverImages(listOf("1")) in commands)
         assertTrue(BrowserCommand.RevealImages(listOf("2")) in commands)
         assertTrue("not downloaded again", vm.isBlockedImage("https://cdn.test/ranjang.jpg"))
-        assertTrue("no incident for a borderline image", family.incidents.isEmpty())
+        assertTrue("the llm didn't ask to tell the parent", family.incidents.isEmpty())
+        assertNull("only the image is hidden, the page stays open", vm.state.value.blocked)
+
+        vm.onImagesFound(url, listOf(PageImage("3", "https://cdn.test/iklan.jpg", 300, 300)))
+        assertTrue(BrowserCommand.CoverImages(listOf("3")) in commands)
+        assertEquals(ContentCategory.Judi, family.incidents.single().first.category)
+        assertNull(vm.state.value.blocked)
+    }
+
+    @Test
+    fun `an image the llm blocks blocks its whole page, also after a reload`() = runTest {
+        classifier.imageVerdict = { verdict(ContentCategory.Kekerasan, 1f, blocked = true) }
+        val vm = viewModel()
+        val commands = commandsOf(vm)
+        val url = "https://berita.test/sadis"
+        vm.onPageStarted(url)
+        vm.onImagesFound(url, listOf(PageImage("1", "https://cdn.test/gore.jpg", 800, 600)))
+
+        assertTrue(BrowserCommand.CoverImages(listOf("1")) in commands)
+        assertEquals(BlockedPage(url, ContentCategory.Kekerasan, committed = true), vm.state.value.blocked)
+        val (incident, evidence) = family.incidents.single()
+        assertEquals(ContentKind.Image, incident.kind)
+        assertArrayEquals("https://cdn.test/gore.jpg".toByteArray(), evidence)
+        assertEquals(listOf(true), family.visits.map { it.blocked })
+
+        vm.onCloseBlockPage()
+        assertTrue("a reload shows the block page again", vm.onPageStarted(url))
+        assertEquals(1, family.incidents.size)
+    }
+
+    @Test
+    fun `a block the llm doesn't report files no incident`() = runTest {
+        classifier.textVerdict = verdict(ContentCategory.Judi, 1f, blocked = true).copy(notifyParent = false)
+        var captured = false
+        val vm = viewModel()
+        vm.setScreenshotSource {
+            captured = true
+            byteArrayOf(1)
+        }
+        val url = "https://slot.test/promo"
+        vm.onPageStarted(url)
+        vm.onPageTextExtracted(url, "Slot", "deposit slot gacor bonus new member hari ini, daftar sekarang juga")
+
+        assertEquals(BlockedPage(url, ContentCategory.Judi, committed = true), vm.state.value.blocked)
+        assertTrue(family.incidents.isEmpty())
+        assertFalse("no evidence is taken when nobody is told", captured)
+        assertEquals(listOf(true), family.visits.map { it.blocked })
     }
 
     @Test
@@ -317,7 +360,7 @@ class BrowserViewModelTest {
         assertFalse(family.visits.single().blocked)
     }
 
-    // ---- The site's name, and images Jev couldn't judge ------------------------------------------
+    // ---- The site's name, and images the LLM couldn't judge ------------------------------------------
 
     @Test
     fun `a site whose name is on the keyword list is blocked before it loads, once reported`() = runTest {
@@ -351,7 +394,7 @@ class BrowserViewModelTest {
     }
 
     @Test
-    fun `jev judging the site's name negative blocks the page and the rest of the site`() = runTest {
+    fun `the llm judging the site's name negative blocks the page and the rest of the site`() = runTest {
         classifier.domainVerdict = { domain ->
             if (domain == "situs-dewasa.test") verdict(ContentCategory.Pornografi, 0.85f, blocked = true) else null
         }
@@ -367,7 +410,7 @@ class BrowserViewModelTest {
     }
 
     @Test
-    fun `an image jev couldn't judge stays hidden and is asked about again by itself`() = runTest {
+    fun `an image the llm couldn't judge stays hidden and is asked about again by itself`() = runTest {
         var answer = verdict(ContentCategory.Aman, 1f, blocked = false, source = VerdictSource.Unavailable)
         classifier.imageVerdict = { answer }
         val vm = viewModel()
@@ -389,7 +432,7 @@ class BrowserViewModelTest {
     }
 
     @Test
-    fun `an image jev never answers for stays hidden after the retries`() = runTest {
+    fun `an image the llm never answers for stays hidden after the retries`() = runTest {
         classifier.imageVerdict = { verdict(ContentCategory.Aman, 1f, blocked = false, source = VerdictSource.Unavailable) }
         val vm = viewModel()
         val commands = commandsOf(vm)
@@ -435,8 +478,12 @@ class BrowserViewModelTest {
 }
 
 // Shared with the accessibility monitor's tests (child/monitor/ScreenMonitorTest).
-internal fun verdict(category: ContentCategory, confidence: Float, blocked: Boolean, source: VerdictSource = VerdictSource.Jev) =
+internal fun verdict(category: ContentCategory, confidence: Float, blocked: Boolean, source: VerdictSource = VerdictSource.Llm) =
     Verdict(category, confidence, mapOf(category to confidence), blocked, source)
+
+/** An image the LLM decided to cover on its own, leaving the page open. */
+internal fun censored(category: ContentCategory, notifyParent: Boolean) =
+    Verdict(category, 1f, mapOf(category to 1f), blocked = false, source = VerdictSource.Llm, censor = true, notifyParent = notifyParent)
 
 internal class FakeClassifier : ContentClassifier {
     var textVerdict = verdict(ContentCategory.Aman, 0.95f, blocked = false)
@@ -467,8 +514,11 @@ internal class FakeClassifier : ContentClassifier {
         return textVerdict
     }
 
-    override suspend fun classifyImage(url: String?, image: ByteArray, format: ImageFormat): Verdict {
+    var lastImageContext: ImageContext? = null
+
+    override suspend fun classifyImage(url: String?, image: ByteArray, format: ImageFormat, context: ImageContext): Verdict {
         assertEquals(ImageFormat.Jpeg, format)
+        lastImageContext = context
         return imageVerdict(image)
     }
 

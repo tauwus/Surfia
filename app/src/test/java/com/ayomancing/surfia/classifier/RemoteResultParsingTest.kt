@@ -2,6 +2,7 @@ package com.ayomancing.surfia.classifier
 
 import com.ayomancing.surfia.data.model.ContentCategory
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class RemoteResultParsingTest {
@@ -21,6 +22,34 @@ class RemoteResultParsingTest {
         assertEquals(0.82f, result.probabilities.getValue(ContentCategory.Judi), 0.0001f)
         assertEquals(0f, result.probabilities.getValue(ContentCategory.Pornografi), 0.0001f)
         assertEquals(ContentCategory.entries.toSet(), result.probabilities.keys)
+    }
+
+    @Test
+    fun parsesTheLlmDecision() {
+        // The exact shape worker/test/gemini.test.ts expects the Worker to send.
+        val result = parseRemoteResult(
+            mapOf(
+                "category" to "judi",
+                "confidence" to 1,
+                "probabilities" to mapOf("aman" to 0, "pornografi" to 0, "judi" to 1, "kekerasan" to 0),
+                "action" to "censor",
+                "notifyParent" to false,
+            ),
+        )
+
+        assertEquals(ContentCategory.Judi, result.category)
+        assertEquals(RemoteAction.Censor, result.action)
+        assertEquals(false, result.notifyParent)
+        assertEquals(RemoteAction.Block, parseRemoteResult(mapOf("category" to "judi", "confidence" to 1, "action" to "block")).action)
+        assertEquals(true, parseRemoteResult(mapOf("category" to "judi", "confidence" to 1, "action" to "block")).notifyParent)
+    }
+
+    @Test
+    fun aResultWithoutADecisionHasNone() {
+        val result = parseRemoteResult(mapOf("category" to "judi", "confidence" to 0.8, "action" to "maybe"))
+
+        assertNull(result.action)
+        assertNull(result.notifyParent)
     }
 
     @Test

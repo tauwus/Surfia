@@ -5,7 +5,7 @@ import com.ayomancing.surfia.data.remote.SurfiaApi
 /**
  * [RemoteClassifier] backed by the Worker's `/v1/classify/text`, `/v1/classify/image` and
  * `/v1/classify/domain`
- * (Jev behind it). Any failure, including "Jev not enabled" (503), throws, and
+ * (the Gemini LLM behind it). Any failure, including "AI classification not enabled" (503), throws, and
  * [SurfiaContentClassifier] then falls back to the keyword filter.
  */
 class WorkerRemoteClassifier(private val api: SurfiaApi) : RemoteClassifier {
@@ -13,13 +13,14 @@ class WorkerRemoteClassifier(private val api: SurfiaApi) : RemoteClassifier {
     override suspend fun classifyText(text: String, url: String?): RemoteResult =
         call("/v1/classify/text", buildMap { put("text", text); if (url != null) put("url", url) })
 
-    override suspend fun classifyImage(base64: String, format: ImageFormat, url: String?): RemoteResult =
+    override suspend fun classifyImage(base64: String, format: ImageFormat, url: String?, context: ImageContext): RemoteResult =
         call(
             "/v1/classify/image",
             buildMap {
                 put("imageBase64", base64)
                 put("format", format.id)
                 if (url != null) put("url", url)
+                put("context", context.id)
             },
         )
 

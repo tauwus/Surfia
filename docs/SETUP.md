@@ -24,17 +24,17 @@ Semua layanan di bawah ini memakai paket gratis dan **tidak butuh kartu kredit**
 |---|---|---|
 | Login, verifikasi email, database, push notification | **Firebase Spark**: Authentication, Firestore, Cloud Messaging (FCM) | Firestore: 50 ribu baca, 20 ribu tulis, dan 20 ribu hapus per hari, plus penyimpanan 1 GiB. Auth, email verifikasi, dan FCM gratis. Email Surfia lewat Resend gratis sampai 3.000 per bulan. |
 | Server (klasifikasi, kirim push) | **Cloudflare Workers** (paket Free) | 100 ribu request per hari. |
-| Klasifikasi konten | **Jev (TypeSafe)**, *opsional* | **Berbayar** per token, lihat [Biaya](#6-biaya). Tanpa key, aplikasi memakai filter kata kunci offline. |
+| Klasifikasi konten | **LLM Gemini dari Google AI Studio**, *opsional* | Ada tier gratis dengan batas kuota dan syarat data, lihat [Biaya](#6-biaya). Tanpa key, aplikasi memakai filter kata kunci offline. |
 
 Alurnya:
 
 ```
 HP (aplikasi Surfia) ──► Firebase Auth       daftar, login, email verifikasi
         │           ──► Firestore           data keluarga, aturan, insiden, screenshot
-        └──────────────► Cloudflare Worker  klasifikasi (Jev) dan kirim push
+        └──────────────► Cloudflare Worker  klasifikasi (LLM Gemini) dan kirim push
                               │
                               ├──► Firestore REST + FCM (pakai service account)
-                              └──► Jev / TypeSafe (opsional, berbayar)
+                              └──► Gemini API / Google AI Studio (opsional)
 ```
 
 **Mode demo.** Tanpa `app/google-services.json`, aplikasi berjalan di mode demo dengan data contoh. Di mode demo tidak ada email yang dikirim, dan verifikasi email langsung dianggap berhasil. Mode demo cocok untuk mencoba tampilan tanpa setup apa pun.
@@ -282,17 +282,21 @@ npx wrangler secret list
 
 Hasilnya harus menampilkan `GOOGLE_SERVICE_ACCOUNT`. Isinya tidak pernah ditampilkan.
 
-### 3.5 Secret Jev (opsional, berbayar)
+### 3.5 Secret Gemini (opsional)
 
-**Lewati langkah ini kalau ingin tetap $0.** Tanpa key ini, aplikasi memakai filter kata kunci offline.
+Klasifikasi konten memakai LLM **Gemini** lewat Gemini API dari Google AI Studio. **Lewati langkah ini** kalau tidak ingin memakainya. Tanpa key ini, aplikasi memakai filter kata kunci offline, dan gambar tidak diperiksa.
 
-Kalau memakai Jev, ambil API key dari akun TypeSafe kalian, lalu jalankan:
+1. Buka <https://aistudio.google.com/apikey>, login dengan akun Google, lalu buat API key (**Create API key**).
+2. Jalankan:
 
-```bash
-npx wrangler secret put TYPESAFE_API_KEY
-```
+   ```bash
+   npx wrangler secret put GEMINI_API_KEY
+   ```
 
-Tempel key-nya saat diminta, lalu tekan Enter. Key ini hanya satu baris, jadi aman ditempel.
+   Tempel key-nya saat diminta, lalu tekan Enter. Key ini hanya satu baris, jadi aman ditempel.
+3. Model diatur di `worker/wrangler.toml` lewat variabel `GEMINI_MODEL` (bawaan `gemini-3.5-flash-lite`). Daftar model ada di <https://ai.google.dev/gemini-api/docs/models>. Setelah mengganti model, deploy ulang Worker.
+
+Sebelum memakai tier gratis, baca bagian [Biaya](#6-biaya): ada syarat soal data dan usia pengguna.
 
 ### 3.6 Cek Worker
 
@@ -305,11 +309,12 @@ https://surfia-api.namakalian.workers.dev/v1/health
 Hasil yang benar:
 
 ```json
-{"ok":true,"classifier":false}
+{"ok":true,"classifier":false,"model":"gemini-3.5-flash-lite"}
 ```
 
-- `classifier: false` artinya Jev tidak aktif, dan aplikasi memakai filter kata kunci. Ini normal kalau langkah 3.5 dilewati.
-- `classifier: true` artinya `TYPESAFE_API_KEY` sudah terpasang.
+- `classifier: false` artinya klasifikasi AI tidak aktif, dan aplikasi memakai filter kata kunci. Ini normal kalau langkah 3.5 dilewati.
+- `classifier: true` artinya `GEMINI_API_KEY` sudah terpasang. `model` adalah model Gemini yang dipakai.
+- `classifier: true` belum membuktikan key-nya benar. Kalau key salah, setiap klasifikasi gagal dan aplikasi diam-diam memakai filter kata kunci. Cek dengan `npx wrangler tail` dan cari baris `Gemini failed auth ...`.
 
 Endpoint ini tidak memeriksa service account, jadi hasil `ok: true` belum membuktikan secret di langkah 3.4 benar. Itu baru terbukti saat push pertama dikirim; pantau dengan `npx wrangler tail`.
 
@@ -329,7 +334,7 @@ Untuk mengembangkan Worker tanpa deploy:
    Salin hasilnya ke `.dev.vars` di antara tanda kutip tunggal:
    ```
    GOOGLE_SERVICE_ACCOUNT='{"type":"service_account",...}'
-   TYPESAFE_API_KEY=isi-kalau-ada
+   GEMINI_API_KEY=isi-kalau-ada
    ```
 3. Jalankan `npm run dev`. Worker berjalan di `http://localhost:8787`.
 
@@ -450,7 +455,7 @@ surfia.apiUrl=https://surfia-api.namakalian.workers.dev
 Tanpa garis miring `/` di akhir juga tidak masalah.
 
 Kalau baris ini tidak diisi, aplikasi tetap jalan dengan dua keterbatasan:
-- Filter kata kunci dipakai, bukan Jev.
+- Filter kata kunci dipakai, bukan LLM Gemini.
 - Tidak ada push notification ke orang tua.
 
 Login dan verifikasi email tetap berjalan, karena keduanya memakai Firebase langsung. Bedanya, email verifikasi yang dikirim adalah email bawaan Firebase, bukan email Surfia dari `surfia.my.id`.
@@ -495,10 +500,15 @@ Kalau email tidak muncul di tab Users, aplikasi masih di mode demo. Lihat [Masal
 - **Firebase Spark dan Cloudflare Workers Free: $0.** Tidak ada kartu yang tersimpan, jadi kalian tidak bisa ditagih. Kalau kuota harian habis, layanan berhenti sampai kuota direset; tidak ada tagihan.
   - Pemakaian Firestore terlihat di **Databases & Storage → Firestore → tab Usage**.
   - Pemakaian Worker terlihat di dashboard Cloudflare (<https://dash.cloudflare.com>), di halaman Worker `surfia-api`.
-- **Jev (TypeSafe) adalah satu-satunya yang berbayar.**
-  - Biayanya sekitar **US$0,042 per 1 juta input token**; output token gratis (<https://docs.typesafe.ai/models>).
-  - Satu halaman (dipotong 12.000 karakter) kira-kira US$0,00015.
-  - Supaya tetap **$0**, **jangan set `TYPESAFE_API_KEY`**. Worker akan menjawab 503 untuk klasifikasi, dan aplikasi memakai filter kata kunci offline. Hasilnya kurang akurat, dan **gambar tidak diperiksa**.
+- **Gemini API (Google AI Studio)** untuk klasifikasi konten. Harga dan syarat bisa berubah, jadi cek <https://ai.google.dev/gemini-api/docs/pricing>.
+  - **Tier gratis** (tanpa billing): input dan output gratis, tetapi ada batas kuota per menit dan per hari untuk tiap project. Angkanya hanya terlihat di AI Studio (<https://aistudio.google.com/rate-limit>).
+    - Aplikasi bisa memanggil klasifikasi untuk setiap halaman, gambar, nama situs, dan screenshot, jadi kuota gratis bisa cepat habis.
+    - Kalau kuota habis, Worker menjawab 429. Teks lalu dinilai dengan filter kata kunci, sedangkan gambar tetap diburamkan dan dicoba lagi.
+  - **Tier berbayar** (billing aktif di project Google Cloud): `gemini-3.5-flash-lite` sekitar **US$0,30 per 1 juta input token** dan **US$2,50 per 1 juta output token** (termasuk token "thinking"). Satu halaman (dipotong 12.000 karakter, sekitar 3.000–4.000 token) kira-kira US$0,001.
+  - **Penting: syarat data dan usia.** Menurut syarat Gemini API (<https://ai.google.dev/gemini-api/terms>):
+    - Di tier gratis, Google memakai input dan output untuk mengembangkan produknya, dan **reviewer manusia bisa membacanya**. Google menyarankan agar data pribadi atau sensitif tidak dikirim ke tier gratis. Surfia mengirim teks halaman dan screenshot dari HP anak, jadi untuk pemakaian sungguhan pakai **tier berbayar**, yang datanya tidak dipakai untuk mengembangkan produk Google.
+    - API ini hanya untuk pengguna berusia 18 tahun ke atas, dan tidak boleh dipakai dalam aplikasi yang ditujukan untuk, atau kemungkinan diakses oleh, anak di bawah 18 tahun. Surfia dipakai di HP anak, jadi pastikan dulu pemakaian ini diizinkan sebelum dirilis ke pengguna sungguhan.
+  - Supaya tetap **$0** tanpa mengirim data ke Google, **jangan set `GEMINI_API_KEY`**. Worker akan menjawab 503 untuk klasifikasi, dan aplikasi memakai filter kata kunci offline. Hasilnya kurang akurat, dan **gambar tidak diperiksa**.
 
 ## 7. Batasan yang perlu diketahui
 

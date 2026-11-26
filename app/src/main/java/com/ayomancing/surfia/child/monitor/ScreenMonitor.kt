@@ -60,7 +60,7 @@ internal fun monitoredChild(role: Flow<DeviceRole?>, children: Flow<List<Child>>
  * 1. **Rules.** A blacklisted page or site is blocked from the URL alone; a whitelisted one
  *    skips the name check.
  * 2. **The site's name** ([ContentClassifier.classifyDomain]): [DomainKeywords] at once, then
- *    Jev. A negative name blocks the whole site before its page is read, with one site-wide
+ *    the LLM. A negative name blocks the whole site before its page is read, with one site-wide
  *    incident (the parent's decision then covers the site) and one blocked visit. Each domain is
  *    judged once per [DOMAIN_WINDOW]; a failed check is retried after [DOMAIN_RETRY]. The text
  *    check below runs alongside it, never waiting for it.
@@ -157,7 +157,7 @@ class ScreenMonitor(
 
     /**
      * Judges the site of [url] by its name. True when it is blocked right now (a cached verdict,
-     * or [DomainKeywords], which answers without suspending); a Jev answer may block it later.
+     * or [DomainKeywords], which answers without suspending); an LLM answer may block it later.
      */
     private fun checkSite(who: MonitoredChild, packageName: String, url: String, now: Instant): Boolean {
         val domain = normalizeDomain(url)
@@ -200,7 +200,9 @@ class ScreenMonitor(
                 blockedNow = true
                 onBlock(BlockedContent(shownUrl, verdict.category, shownPackage, BlockReason.DetectedSite))
             }
-            family.reportIncident(incident(who, url, verdict, packageName, at, siteWide = true), screenshot = null)
+            if (verdict.notifyParent) {
+                family.reportIncident(incident(who, url, verdict, packageName, at, siteWide = true), screenshot = null)
+            }
             family.logVisit(visit(who, url, title = "", verdict.category, blocked = true, packageName, at))
         }
         return blockedNow
@@ -267,7 +269,7 @@ class ScreenMonitor(
             // Only if the child is still on that page (and still protected); otherwise it is
             // blocked when it shows again.
             if (currentKey == key && child() != null) onBlock(BlockedContent(url, verdict.category, page.packageName))
-            family.reportIncident(incident(who, url, verdict, page.packageName, at), screenshot = null)
+            if (verdict.notifyParent) family.reportIncident(incident(who, url, verdict, page.packageName, at), screenshot = null)
             family.logVisit(visit(who, url, page.title, verdict.category, blocked = true, page.packageName, at))
         }
         return true
@@ -352,7 +354,7 @@ class ScreenMonitor(
         /** A site's name is judged once per this window. */
         val DOMAIN_WINDOW: Duration = Duration.ofHours(6)
 
-        /** After a failed name check (Jev unreachable), wait this long before asking again. */
+        /** After a failed name check (LLM unreachable), wait this long before asking again. */
         val DOMAIN_RETRY: Duration = Duration.ofSeconds(30)
 
         /** Safe text with at least this many letters is trusted at once. */

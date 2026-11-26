@@ -5,7 +5,14 @@ import { parseActionRequest, runEmailAction } from "./emailActions";
 import { ACTION_PATH, ASSET_LINKS_PATH, assetLinks } from "./emailLinks";
 import { ApiError, errorResponse, json } from "./errors";
 import { requireCaller } from "./firebaseAuth";
-import { classifyDomainWithJev, classifyImageWithJev, classifyTextWithJev, JevError } from "./jev";
+import {
+  classifyDomainWithGemini,
+  classifyImageWithGemini,
+  classifyTextWithGemini,
+  DEFAULT_GEMINI_MODEL,
+  type GeminiConfig,
+  GeminiError,
+} from "./gemini";
 import { notifyIncident } from "./notify";
 import { parsePasswordResetRequest, sendPasswordResetEmail } from "./passwordResetEmail";
 import { RateLimiter } from "./throttle";
@@ -19,7 +26,7 @@ import { sendVerificationEmail } from "./verificationEmail";
  * endpoints need a Firebase ID token (`Authorization: Bearer <token>`), except the password reset
  * of a signed-out user; the uid and email always come from the token.
  *
- *   GET  /v1/health                      → { ok, classifier }    (no auth; for setup checks)
+ *   GET  /v1/health                      → { ok, classifier, model } (no auth; for setup checks)
  *   GET  /auth/action?mode&oobCode…      → Surfia's verify / reset page (actionPage.ts); other modes
  *                                          302 to Firebase's action page (no auth; email links)
  *   GET  /auth/web?…                     → the same page on a path App Links don't open in the app
@@ -28,9 +35,11 @@ import { sendVerificationEmail } from "./verificationEmail";
  *   POST /v1/auth/send-verification      {}                      → { sent, alreadyVerified, email }
  *   POST /v1/auth/send-password-reset    { email }               → { sent } (no auth; signed out)
  *   POST /v1/classify/text              { text, url? }          → Classification
- *   POST /v1/classify/image              { imageBase64, format, url? } → Classification
+ *   POST /v1/classify/image              { imageBase64, format, url?, context? } → Classification
  *   POST /v1/classify/domain             { domain }              → Classification (by name only)
  *   POST /v1/incidents/{id}/notify       {}                      → { sent, alreadyNotified }
+ *
+ * Classification is done by a Gemini LLM from Google AI Studio (gemini.ts).
  *
  * Errors: `{ error: { code, message, details } }` with codes from errors.ts.
  */
@@ -54,7 +63,9 @@ async function route(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url);
 
   if (request.method === "GET") {
-    if (pathname === "/v1/health") return json({ ok: true, classifier: Boolean(env.TYPESAFE_API_KEY) });
+    if (pathname === "/v1/health") {
+      return json({ ok: true, classifier: Boolean(env.GEMINI_API_KEY), model: env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL });
+    }
     if (pathname === ASSET_LINKS_PATH) return assetLinks(env);
     if (pathname === ACTION_PATH || pathname === WEB_ACTION_PATH) return actionPage(new URL(request.url), env);
   }
@@ -76,19 +87,19 @@ async function route(request: Request, env: Env): Promise<Response> {
     case "/v1/classify/text": {
       limit(caller.uid);
       const input = parseTextRequest(body);
-      return json(await classify(() => classifyTextWithJev(jevKey(env), input.text, input.url)));
+      return json(await classify(() => classifyTextWithGemini(gemini(env), input.text, input.url)));
     }
     case "/v1/classify/domain": {
       limit(caller.uid);
       const input = parseDomainRequest(body);
-      return json(await classify(() => classifyDomainWithJev(jevKey(env), input.domain)));
+      return json(await classify(() => classifyDomainWithGemini(gemini(env), input.domain)));
     }
     case "/v1/auth/send-verification":
       return json(await sendVerificationEmail(env, caller));
     case "/v1/classify/image": {
       limit(caller.uid);
       const input = parseImageRequest(body);
-      return json(await classify(() => classifyImageWithJev(jevKey(env), input.imageBase64, input.format, input.url)));
+      return json(await classify(() => classifyImageWithGemini(gemini(env), input.imageBase64, input.format, input.url, input.context)));
     }
   }
 
@@ -114,20 +125,20 @@ function limit(uid: string): void {
   }
 }
 
-function jevKey(env: Env): string {
-  // No key = classification switched off on purpose (keeps the backend at $0); the app then
-  // uses its offline keyword filter.
-  if (!env.TYPESAFE_API_KEY) throw new ApiError("unavailable", "Klasifikasi Jev tidak diaktifkan.");
-  return env.TYPESAFE_API_KEY;
+function gemini(env: Env): GeminiConfig {
+  // No key = classification switched off on purpose; the app then uses its offline keyword filter.
+  if (!env.GEMINI_API_KEY) throw new ApiError("unavailable", "Klasifikasi AI tidak diaktifkan.");
+  return { apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL };
 }
 
-/** Runs a Jev call and maps its failures to API errors. Page content is never logged. */
+/** Runs a Gemini call and maps its failures to API errors. Page content is never logged. */
 async function classify(call: () => Promise<Classification>): Promise<Classification> {
   try {
     return await call();
   } catch (err) {
-    if (err instanceof ApiError || !(err instanceof JevError)) throw err;
-    console.warn("Jev failed", err.kind, err.status, err.message);
+    if (err instanceof ApiError || !(err instanceof GeminiError)) throw err;
+    // The message holds Gemini's error detail (status, reason), never the content sent.
+    console.warn("Gemini failed", err.kind, err.status, err.message);
     switch (err.kind) {
       case "timeout":
         throw new ApiError("deadline-exceeded", "Klasifikasi terlalu lama.");
@@ -140,6 +151,7 @@ async function classify(call: () => Promise<Classification>): Promise<Classifica
       case "bad_request":
         throw new ApiError("invalid-argument", "Klasifikasi menolak input.");
       case "auth":
+      case "config":
       case "bad_response":
         throw new ApiError("internal", "Klasifikasi gagal.");
     }

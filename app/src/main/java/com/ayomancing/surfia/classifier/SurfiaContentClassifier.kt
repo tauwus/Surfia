@@ -14,7 +14,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Fungsi 1's decision engine: domain rules → cache → Jev ([remote]) → keyword fallback.
+ * Fungsi 1's decision engine: domain rules → cache → Gemini LLM ([remote]) → keyword fallback.
  * [classifyDomain] judges a site by its name before its page is read.
  *
  * - [remote] null means demo mode: text is judged by [KeywordClassifier], images are always Aman.
@@ -24,8 +24,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * - A blacklist rule without a negative category (e.g. a site the parent added by hand) reports
  *   [ContentCategory.Pornografi], so a blocked Verdict always carries a negative category. Rules
  *   written from an incident keep the incident's category.
- * - Only Jev answers (and demo-mode keyword answers) are cached. A keyword answer given because
- *   Jev failed is not cached, so the next call retries Jev.
+ * - Only LLM answers (and demo-mode keyword answers) are cached. A keyword answer given because
+ *   the LLM failed is not cached, so the next call retries the LLM.
  * - [imagePreparer] turns raw PNG/JPEG bytes into the base64 JPEG the callable accepts; it is a
  *   parameter only so tests can avoid android.graphics.
  */
@@ -36,7 +36,7 @@ class SurfiaContentClassifier(
     private val cache: VerdictCache = VerdictCache(),
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val imagePreparer: (ByteArray) -> String? = { ImagePreparer.toBase64Jpeg(it) },
-    /** Debug trace of why a Jev call failed (error type and message, never content). */
+    /** Debug trace of why an LLM call failed (error type and message, never content). */
     private val onRemoteFailure: (String) -> Unit = {},
 ) : ContentClassifier {
 
@@ -68,7 +68,7 @@ class SurfiaContentClassifier(
 
         val remoteResult = remote?.let { r -> callRemote { r.classifyText(payload, url) } }
         val verdict = if (remoteResult != null) {
-            verdictFrom(remoteResult.probabilities, VerdictSource.Jev, remoteResult)
+            verdictFrom(remoteResult.probabilities, VerdictSource.Llm, remoteResult)
         } else {
             val probabilities = withContext(Dispatchers.Default) { KeywordClassifier.probabilities(payload) }
             verdictFrom(probabilities, VerdictSource.Keyword)
@@ -77,18 +77,27 @@ class SurfiaContentClassifier(
         return verdict
     }
 
-    override suspend fun classifyImage(url: String?, image: ByteArray, format: ImageFormat): Verdict {
+    override suspend fun classifyImage(url: String?, image: ByteArray, format: ImageFormat, context: ImageContext): Verdict {
         url?.let(::ruleVerdict)?.let { return it }
-        // Keywords can't judge images; without Jev an image is shown.
+        // Keywords can't judge images; without the LLM an image is shown.
         val client = remote ?: return safe()
 
-        val key = VerdictCache.imageKey(url, image)
+        val key = VerdictCache.imageKey(url, image, context)
         cache.get(key, nowMillis())?.let { return it.copy(source = VerdictSource.Cache) }
 
         val base64 = withContext(Dispatchers.Default) { runCatching { imagePreparer(image) }.getOrNull() }
             ?: return unavailable()
-        val result = callRemote { client.classifyImage(base64, ImageFormat.Jpeg, url) } ?: return unavailable()
-        return verdictFrom(result.probabilities, VerdictSource.Jev, result)
+        val result = callRemote { client.classifyImage(base64, ImageFormat.Jpeg, url, context) } ?: return unavailable()
+        return verdictFrom(result.probabilities, VerdictSource.Llm, result)
+            // A Worker that only sends scores: an image over the threshold is covered and
+            // reported, as before; only the LLM's own decision blocks a whole page for an image.
+            .let {
+                if (context == ImageContext.Page && result.action == null && it.blocked) {
+                    it.copy(blocked = false, censor = true, notifyParent = true)
+                } else {
+                    it
+                }
+            }
             .also { cache.put(key, it, nowMillis()) }
     }
 
@@ -97,19 +106,24 @@ class SurfiaContentClassifier(
         DomainKeywords.match(domain)?.let { category ->
             return Verdict(category, 1f, certain(category), blocked = true, source = VerdictSource.Keyword)
         }
-        // Demo mode has no Jev: a name without keywords says nothing more.
+        // Demo mode has no LLM: a name without keywords says nothing more.
         val client = remote ?: return safe()
 
         val key = VerdictCache.domainKey(domain)
         cache.get(key, nowMillis())?.let { return it.copy(source = VerdictSource.Cache) }
         val result = callRemote { client.classifyDomain(domain) } ?: return null
-        return verdictFrom(result.probabilities, VerdictSource.Jev, result).also { cache.put(key, it, nowMillis()) }
+        return verdictFrom(result.probabilities, VerdictSource.Llm, result).also { cache.put(key, it, nowMillis()) }
     }
 
     /**
-     * Picks the category and applies the threshold. Blocked when the most likely negative category
-     * has probability ≥ [threshold]; that category is then reported even if Aman scored higher
-     * (only possible with a threshold below 0.5). Otherwise the most likely category is reported.
+     * Turns an answer into a verdict.
+     *
+     * - An LLM answer with a decision ([RemoteResult.action]) is followed as it is: no threshold.
+     *   Aman is never hidden or reported, whatever the action says.
+     * - Otherwise (keywords, or a Worker that only sends scores) the threshold applies: blocked
+     *   when the most likely negative category has probability ≥ [threshold]; that category is
+     *   then reported even if Aman scored higher (only possible with a threshold below 0.5).
+     *   Otherwise the most likely category is reported.
      */
     private fun verdictFrom(
         probabilities: Map<ContentCategory, Float>,
@@ -117,6 +131,17 @@ class SurfiaContentClassifier(
         remoteResult: RemoteResult? = null,
     ): Verdict {
         val complete = ContentCategory.entries.associateWith { probabilities[it] ?: 0f }
+        val action = remoteResult?.action
+        if (remoteResult != null && action != null) {
+            val negative = remoteResult.category.isNegative
+            val blocked = negative && action == RemoteAction.Block
+            val censor = negative && action == RemoteAction.Censor
+            return Verdict(
+                remoteResult.category, remoteResult.confidence, complete, blocked, source,
+                censor = censor,
+                notifyParent = (blocked || censor) && remoteResult.notifyParent == true,
+            )
+        }
         val topNegative = complete.filterKeys { it.isNegative }.maxBy { it.value }
         val blocked = topNegative.value >= threshold
         val category = if (blocked) topNegative.key else complete.maxBy { it.value }.key
@@ -125,7 +150,7 @@ class SurfiaContentClassifier(
         return Verdict(category, confidence, complete, blocked, source)
     }
 
-    /** Calls Jev with a timeout; null on timeout or any error (the caller falls back). */
+    /** Calls the LLM with a timeout; null on timeout or any error (the caller falls back). */
     private suspend fun <T> callRemote(block: suspend () -> T): T? = try {
         val started = nowMillis()
         withTimeoutOrNull(REMOTE_TIMEOUT_MILLIS) { block() }
@@ -158,7 +183,7 @@ class SurfiaContentClassifier(
         ContentCategory.entries.associateWith { if (it == category) 1f else 0f }
 
     companion object {
-        /** Text with fewer letters/digits than this is Aman without asking Jev. */
+        /** Text with fewer letters/digits than this is Aman without asking the LLM. */
         const val MIN_TEXT_CHARS = 40
 
         /** Text is cut to this many characters before classifying (the callable's own limit). */
