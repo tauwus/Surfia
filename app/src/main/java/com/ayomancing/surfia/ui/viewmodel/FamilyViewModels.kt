@@ -1,6 +1,7 @@
 package com.ayomancing.surfia.ui.viewmodel
 
 import com.ayomancing.surfia.data.model.decisionTarget
+import com.ayomancing.surfia.data.model.isAlwaysAllowedApp
 import com.ayomancing.surfia.data.model.sourceLabel
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,7 +71,10 @@ class NotifikasiViewModel(
 
     data class State(val requests: List<AccessRequest> = emptyList(), val history: List<NotificationMonth> = emptyList())
 
+    private var latestIncidents: List<Incident> = emptyList()
+
     val state: StateFlow<State> = family.incidents().map { incidents ->
+        latestIncidents = incidents
         val zone = clock.zone
         val now = clock.instant()
         val today = LocalDate.now(clock)
@@ -84,7 +88,19 @@ class NotifikasiViewModel(
 
     fun decide(incidentId: String, decision: Decision) {
         viewModelScope.launch {
-            family.decide(incidentId, decision).onFailure { say(it.message ?: "Gagal menyimpan keputusan.") }
+            val incident = latestIncidents.firstOrNull { it.id == incidentId }
+            val appPkg = incident?.sourceApp?.takeIf {
+                decision == Decision.Blocked && incident.decisionTarget() == null && !isAlwaysAllowedApp(it)
+            }
+            if (appPkg != null) {
+                family.setAppBlocked(appPkg, incident.sourceLabel, blocked = true).onFailure {
+                    say(it.message ?: "Gagal memblokir aplikasi.")
+                    return@launch
+                }
+            }
+            family.decide(incidentId, decision)
+                .onSuccess { if (appPkg != null) say("${incident.sourceLabel} diblokir di HP anak.") }
+                .onFailure { say(it.message ?: "Gagal menyimpan keputusan.") }
         }
     }
 }
