@@ -1,5 +1,6 @@
 package com.ayomancing.surfia.child.monitor
 
+import com.ayomancing.surfia.classifier.ImageContext
 import com.ayomancing.surfia.classifier.VerdictSource
 import com.ayomancing.surfia.child.browser.FakeClassifier
 import com.ayomancing.surfia.child.browser.FakeFamily
@@ -59,6 +60,16 @@ class ScreenshotMonitorTest {
     }
 
     @Test
+    fun `a frame is sent as an app screen, and a block the llm doesn't report files no incident`() = runTest {
+        classifier.imageVerdict = { verdict(ContentCategory.Judi, 1f, blocked = true).copy(notifyParent = false) }
+        monitor.onScreenshot(TIKTOK, frame(1, negative = true))
+
+        assertEquals(ImageContext.Screen, classifier.lastImageContext)
+        assertEquals(1, blocks.size)
+        assertTrue(family.incidents.isEmpty())
+    }
+
+    @Test
     fun `an identical frame is not classified twice`() = runTest {
         val same = frame(1, negative = false)
         monitor.onScreenshot(TIKTOK, same)
@@ -68,7 +79,7 @@ class ScreenshotMonitorTest {
     }
 
     @Test
-    fun `a frame jev couldn't judge is tried again on the next screenshot`() = runTest {
+    fun `a frame the llm couldn't judge is tried again on the next screenshot`() = runTest {
         val same = frame(1, negative = false)
         classifier.imageVerdict = { imageCalls++; verdict(ContentCategory.Aman, 1f, blocked = false, source = VerdictSource.Unavailable) }
         monitor.onScreenshot(TIKTOK, same)

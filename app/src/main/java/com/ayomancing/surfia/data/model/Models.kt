@@ -9,7 +9,7 @@ import java.time.LocalDate
  * UI screens keep their own small display models; ViewModels convert.
  */
 
-/** What the classifier decides a piece of content is. Ids are the strings stored in Firestore and sent to Jev. */
+/** What the classifier decides a piece of content is. Ids are the strings stored in Firestore and sent to the LLM. */
 enum class ContentCategory(val id: String, val label: String) {
     Aman("aman", "Aman"),
     Pornografi("pornografi", "Pornografi"),

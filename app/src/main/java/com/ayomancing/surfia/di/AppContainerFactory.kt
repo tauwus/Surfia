@@ -51,7 +51,7 @@ private class DefaultAppContainer(
     override val classifier: ContentClassifier = SurfiaContentClassifier(
         remote = remote,
         rules = family.rules().stateIn(scope, SharingStarted.Eagerly, emptyList()),
-        onRemoteFailure = { if (BuildConfig.DEBUG) android.util.Log.d("SurfiaClassifier", "Jev call failed: $it") },
+        onRemoteFailure = { if (BuildConfig.DEBUG) android.util.Log.d("SurfiaClassifier", "LLM call failed: $it") },
     )
 }
 
@@ -62,7 +62,7 @@ private fun firebaseContainer(context: Context): AppContainer {
     val firestore = FirebaseFirestore.getInstance()
     val firebaseAuth = FirebaseAuth.getInstance()
     // The Cloudflare Worker (free plan) is the backend. Without its URL the app still
-    // works: keyword filter instead of Jev, no push to the parent, and Firebase's own verification email instead of Surfia's.
+    // works: keyword filter instead of the LLM, no push to the parent, and Firebase's own verification email instead of Surfia's.
     val api = BuildConfig.SURFIA_API_URL.takeIf { it.isNotBlank() }?.let { url ->
         SurfiaApi(url) { firebaseAuth.currentUser?.getIdToken(false)?.await()?.token }
     }

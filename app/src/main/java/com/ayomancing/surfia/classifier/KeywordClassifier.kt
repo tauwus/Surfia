@@ -4,7 +4,7 @@ import com.ayomancing.surfia.data.model.ContentCategory
 import java.util.Locale
 
 /**
- * Offline fallback for text when Jev can't answer: weighted Indonesian and English keyword
+ * Offline fallback for text when the LLM can't answer: weighted Indonesian and English keyword
  * patterns per negative category.
  *
  * Scoring, tuned to keep false positives low on news and education pages:

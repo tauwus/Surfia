@@ -13,6 +13,11 @@ export interface Env {
   RESEND_API_KEY?: string;
   /** JSON of a Firebase service-account key. */
   GOOGLE_SERVICE_ACCOUNT?: string;
-  /** Optional: without it /v1/classify/* answers 503 and the app falls back to keywords. */
-  TYPESAFE_API_KEY?: string;
+  /**
+   * Optional: Gemini API key from Google AI Studio. Without it /v1/classify/* answers 503 and the
+   * app falls back to keywords.
+   */
+  GEMINI_API_KEY?: string;
+  /** Optional: Gemini model id (wrangler.toml var); gemini.ts has the default. */
+  GEMINI_MODEL?: string;
 }

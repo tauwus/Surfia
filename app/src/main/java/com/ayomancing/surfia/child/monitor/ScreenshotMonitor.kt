@@ -2,6 +2,7 @@ package com.ayomancing.surfia.child.monitor
 
 import com.ayomancing.surfia.ui.screens.child.BlockReason
 import com.ayomancing.surfia.classifier.ContentClassifier
+import com.ayomancing.surfia.classifier.ImageContext
 import com.ayomancing.surfia.classifier.ImageFormat
 import com.ayomancing.surfia.classifier.Verdict
 import com.ayomancing.surfia.classifier.VerdictSource
@@ -54,7 +55,10 @@ class ScreenshotMonitor(
     fun shouldCapture(packageName: String): Boolean =
         child() != null && !inFlight && !cooling(packageName, nowProvider())
 
-    /** Classifies one screen frame of [packageName]; blocks and reports when it is negative. */
+    /**
+     * Classifies one screen frame of [packageName]; blocks it when it is negative, and reports it
+     * when the verdict says the parent is to be told.
+     */
     suspend fun onScreenshot(packageName: String, jpeg: ByteArray) {
         val who = child() ?: return
         if (cooling(packageName, nowProvider())) return
@@ -65,7 +69,7 @@ class ScreenshotMonitor(
 
         inFlight = true
         val verdict = try {
-            classifier.classifyImage(null, jpeg, ImageFormat.Jpeg)
+            classifier.classifyImage(null, jpeg, ImageFormat.Jpeg, ImageContext.Screen)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -85,7 +89,7 @@ class ScreenshotMonitor(
 
         blockedUntil[packageName] = nowProvider().plus(blockCooldown)
         onBlock(BlockedContent(url = "", category = verdict.category, packageName = packageName, reason = BlockReason.DetectedApp))
-        family.reportIncident(incident(who, packageName, verdict, nowProvider()), screenshot = jpeg)
+        if (verdict.notifyParent) family.reportIncident(incident(who, packageName, verdict, nowProvider()), screenshot = jpeg)
     }
 
     private fun cooling(packageName: String, now: Instant): Boolean {

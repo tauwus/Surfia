@@ -10,7 +10,7 @@ import org.junit.Test
 class VerdictCacheTest {
 
     private val verdict = Verdict(
-        ContentCategory.Judi, 0.9f, mapOf(ContentCategory.Judi to 0.9f), blocked = true, source = VerdictSource.Jev,
+        ContentCategory.Judi, 0.9f, mapOf(ContentCategory.Judi to 0.9f), blocked = true, source = VerdictSource.Llm,
     )
 
     @Test

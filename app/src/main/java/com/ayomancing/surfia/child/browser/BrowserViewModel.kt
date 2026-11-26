@@ -147,7 +147,7 @@ class BrowserViewModel(
     /** The page (counter) that already sent an image incident: one per page, not one per thumbnail. */
     private var imageIncidentPage = -1
 
-    // Site names judged in this session (by Jev; keyword hits need no memory).
+    // Site names judged in this session (by the LLM; keyword hits need no memory).
     private val siteVerdicts = mutableMapOf<String, Verdict>()
     private val sitesInFlight = mutableSetOf<String>()
     private val siteIncidentReported = mutableSetOf<String>()
@@ -262,7 +262,7 @@ class BrowserViewModel(
     }
 
     /**
-     * Asks Jev about the site's name as soon as it is opened, before its page loads (the page text is checked as usual
+     * Asks the LLM about the site's name as soon as it is opened, before its page loads (the page text is checked as usual
      * meanwhile). A negative answer blocks the page if it is still on screen and reports the
      * site once. Skipped for sites the parent allowed. A failed check is simply tried again on
      * the next page of that site.
@@ -291,12 +291,17 @@ class BrowserViewModel(
         }
     }
 
-    /** One site-wide incident (the decision then covers the site) and one blocked visit per site. */
+    /**
+     * One blocked visit per site, and one site-wide incident (the decision then covers the site)
+     * when the parent is to be told ([Verdict.notifyParent]).
+     */
     private fun reportSite(url: String, verdict: Verdict, now: Instant) {
         val domain = normalizeDomain(url)
         if (!siteIncidentReported.add(domain)) return
-        viewModelScope.launch {
-            family.reportIncident(incident(url, verdict, ContentKind.Text, now).copy(siteWide = true), screenshot = null)
+        if (verdict.notifyParent) {
+            viewModelScope.launch {
+                family.reportIncident(incident(url, verdict, ContentKind.Text, now).copy(siteWide = true), screenshot = null)
+            }
         }
         logVisit(url, title = "", category = verdict.category, blocked = true, now = now)
     }
@@ -443,11 +448,12 @@ class BrowserViewModel(
             return
         }
         viewModelScope.launch {
-            // Take the evidence first, while the page is still on screen, then block.
-            val screenshot = if (isCurrent) captureScreenshot() else null
+            // Take the evidence first, while the page is still on screen, then block. No evidence
+            // is needed when the parent isn't told.
+            val screenshot = if (isCurrent && verdict.notifyParent) captureScreenshot() else null
             if (isCurrent && page == pageAtStart) showBlockPage(url, verdict.category, committed = true)
             val now = nowProvider()
-            family.reportIncident(incident(url, verdict, ContentKind.Text, now), screenshot)
+            if (verdict.notifyParent) family.reportIncident(incident(url, verdict, ContentKind.Text, now), screenshot)
             logVisit(url, title, verdict.category, blocked = true, now = now)
         }
     }
@@ -466,7 +472,7 @@ class BrowserViewModel(
                 }
                 jpeg = result.first
                 verdict = result.second
-                // Jev didn't answer (offline, rate limit): ask again a little later while the page is open.
+                // The LLM didn't answer (offline, rate limit): ask again a little later while the page is open.
                 val unjudged = jpeg != null && (verdict == null || verdict.source == VerdictSource.Unavailable)
                 if (!unjudged || retries >= IMAGE_RETRY_DELAYS_MS.size || page != pageAtStart) break
                 log("image ${normalizeDomain(src)} …${src.takeLast(12)}: not judged, retrying")
@@ -479,26 +485,43 @@ class BrowserViewModel(
                     when {
                         jpeg == null -> "not downloaded"
                         verdict == null -> "check failed"
-                        else -> verdict.describe() + if (covered && !verdict.blocked) ", covered (suggestive)" else ""
+                        else -> verdict.describe()
                     },
             )
-            // Can't download, or Jev couldn't answer (offline, rate limit): nothing was judged, so
+            // Can't download, or the LLM couldn't answer (offline, rate limit): nothing was judged, so
             // the image stays blurred (fail safe), isn't remembered, and may be retried later.
             if (jpeg == null || verdict == null || verdict.source == VerdictSource.Unavailable) return@launch
             rememberImage(src, covered)
-            // Only images over the block threshold become incidents; suggestive ones are covered
-            // quietly, so a page of borderline thumbnails doesn't flood the parent with reports.
+            // The LLM decides: cover the image (censor) or block the whole page (blocked), and
+            // whether the parent is told. Covering quietly keeps a page of borderline thumbnails
+            // from flooding the parent with reports.
+            if (verdict.blocked && verdict.source != VerdictSource.Rule) blockPageForImage(pageUrl, verdict, pageAtStart)
             if (page != pageAtStart || ids.isEmpty()) {
-                if (verdict.blocked) reportImage(pageUrl, verdict, jpeg, pageAtStart)
+                if (verdict.notifyParent) reportImage(pageUrl, verdict, jpeg, pageAtStart)
                 return@launch
             }
             if (covered) {
                 _commands.trySend(BrowserCommand.CoverImages(ids))
-                if (verdict.blocked) reportImage(pageUrl, verdict, jpeg, pageAtStart)
+                if (verdict.notifyParent) reportImage(pageUrl, verdict, jpeg, pageAtStart)
             } else {
                 _commands.trySend(BrowserCommand.RevealImages(ids))
             }
         }
+    }
+
+    /**
+     * An image so severe that the LLM blocked its whole page. Only while the child is still on that
+     * page; the page is remembered so a reload or Back shows the block page again (the image itself
+     * is not downloaded again, so it would not be judged again).
+     */
+    private fun blockPageForImage(pageUrl: String, verdict: Verdict, forPage: Int) {
+        if (pageUrl.isEmpty()) return
+        val key = throttleKey(pageUrl)
+        if (blockedThisSession.containsKey(key)) return
+        blockedThisSession[key] = verdict.category
+        if (pendingSafeVisit?.url == pageUrl) pendingSafeVisit = null
+        if (page == forPage && _state.value.blocked == null) showBlockPage(pageUrl, verdict.category, committed = true)
+        logVisit(pageUrl, title = "", category = verdict.category, blocked = true, now = nowProvider())
     }
 
     /** One image incident per page: a results page full of harmful thumbnails is one report. */
@@ -527,16 +550,10 @@ class BrowserViewModel(
     }
 
     /**
-     * Images in Surfia's browser are covered more strictly than pages or apps are blocked: Jev
-     * scores suggestive photos (couples in bed, partial nudity) 0.2–0.45 pornografi, ordinary
-     * photos ~0.00. Covering one image costs the child little, so any negative category at
-     * [IMAGE_COVER_THRESHOLD] covers it. Parent rules (source Rule) are followed as they are.
+     * An image is covered when the verdict hides it: the LLM censored it or blocked its page, or a
+     * parent rule blocks the site. There is no threshold.
      */
-    private fun shouldCoverImage(verdict: Verdict): Boolean {
-        if (verdict.blocked) return true
-        if (verdict.source == VerdictSource.Rule) return false
-        return verdict.probabilities.any { (category, p) -> category.isNegative && p >= IMAGE_COVER_THRESHOLD }
-    }
+    private fun shouldCoverImage(verdict: Verdict): Boolean = verdict.hidden
 
     private fun rememberImage(src: String, blocked: Boolean) {
         imageResults[imageKey(src)] = blocked
@@ -621,12 +638,17 @@ class BrowserViewModel(
         createdAt = now,
     )
 
-    /** "judi blocked (judi 0.72, pornografi 0.03, …) via Jev", for the debug trace. */
+    /** "judi blocked (judi 0.72, pornografi 0.03, …) via the LLM", for the debug trace. */
     private fun Verdict.describe(): String {
         val top = probabilities.entries.sortedByDescending { it.value }.take(3)
             .joinToString { "${it.key.id} ${"%.2f".format(java.util.Locale.ROOT, it.value)}" }
-        if (source == VerdictSource.Unavailable) return "not judged (Jev didn't answer): stays hidden"
-        return "${category.id} ${if (blocked) "BLOCKED" else "shown"} ($top) via $source"
+        if (source == VerdictSource.Unavailable) return "not judged (the LLM didn't answer): stays hidden"
+        val shown = when {
+            blocked -> "BLOCKED"
+            censor -> "censored"
+            else -> "shown"
+        }
+        return "${category.id} $shown${if (notifyParent) ", parent told" else ""} ($top) via $source"
     }
 
     internal companion object {
@@ -634,13 +656,11 @@ class BrowserViewModel(
         const val MAX_REMEMBERED_IMAGES = 500
         const val MAX_PARALLEL_IMAGE_CHECKS = 3
 
-        /** A negative probability at or above this covers an image in the browser (see shouldCoverImage). */
-        const val IMAGE_COVER_THRESHOLD = 0.2f
 
         /** Image checks started per minute; the rest of the Worker's 60 a minute is for text and sites. */
         const val MAX_IMAGE_CHECKS_PER_MINUTE = 30
 
-        /** Waits before asking again about an image Jev didn't answer for. */
+        /** Waits before asking again about an image the LLM didn't answer for. */
         val IMAGE_RETRY_DELAYS_MS = longArrayOf(3_000, 10_000)
 
         /** Safe text with at least this many letters counts as the whole page. */
