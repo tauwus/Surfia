@@ -307,7 +307,12 @@ class SurfiaAccessibilityService : AccessibilityService() {
         lastBlockAt = now
         trace("blocking ${content.packageName} (${content.category.id})")
         performGlobalAction(GLOBAL_ACTION_BACK)
-        startActivity(BlockedActivity.intent(this, content.reason))
+        // Let the app handle that Back first, so it closes the content and not the block screen.
+        // BlockedActivity also ignores a Back that arrives just after it shows.
+        scope.launch {
+            delay(BACK_SETTLE_MILLIS)
+            startActivity(BlockedActivity.intent(this@SurfiaAccessibilityService, content.reason))
+        }
     }
 
     /** Debug builds only: which step ran, with packages, categories and lengths. Never page text or images. */
@@ -354,6 +359,9 @@ class SurfiaAccessibilityService : AccessibilityService() {
 
         /** Events keep coming while the block screen opens; don't press Back or open it twice. */
         const val BLOCK_REPEAT_MILLIS = 1_500L
+
+        /** Time for the blocked app to handle the service's Back before the block screen opens. */
+        const val BACK_SETTLE_MILLIS = 300L
 
         /** Wait for Home's transition before showing the block screen of a blocked app. */
         const val BLOCK_SCREEN_DELAY_MILLIS = 500L
