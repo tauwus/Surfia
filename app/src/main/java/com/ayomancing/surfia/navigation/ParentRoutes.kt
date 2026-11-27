@@ -264,15 +264,25 @@ fun IzinBlokirRoute(onBack: () -> Unit) {
     ShowMessages(vm)
     val rules by vm.rules.collectAsStateWithLifecycle()
     val children by vm.children.collectAsStateWithLifecycle()
+    val selectedChildId by vm.selectedChildId.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
     val tab by vm.tabIndex.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf(false) }
     val today = remember { java.time.LocalDate.now() }
+    val selectedChild = children.firstOrNull { it.id == selectedChildId }
+    val allLabel = stringResource(R.string.nav_all_children)
+    val scopeOptions = remember(children, allLabel) {
+        listOf(null to allLabel) + children.map { it.id to it.name }
+    }
 
     IzinBlokirScreen(
-        scopeTitle = stringResource(R.string.nav_all_children),
-        scopeDetail = children.joinToString(" · ") { "${it.name} (${ageText(it.birthDate, today)})" },
-        appliesTo = children.joinToString(" dan ") { it.name },
+        scopeTitle = selectedChild?.name ?: allLabel,
+        scopeDetail = if (selectedChild != null) {
+            "${selectedChild.gender.label} · ${ageText(selectedChild.birthDate, today)}"
+        } else {
+            children.joinToString(" · ") { "${it.name} (${ageText(it.birthDate, today)})" }
+        },
+        appliesTo = selectedChild?.name ?: children.joinToString(" dan ") { it.name },
         query = query,
         onQueryChange = vm::onQueryChange,
         tabIndex = tab,
@@ -280,8 +290,9 @@ fun IzinBlokirRoute(onBack: () -> Unit) {
         rules = rules,
         onToggleRule = vm::toggle,
         onAddRule = { adding = true },
-        // Rules apply to the whole family; per-child rules aren't designed yet.
-        onScopeClick = rememberComingSoon(),
+        onScopeClick = {},
+        scopeOptions = scopeOptions,
+        onSelectScope = vm::selectChild,
         onBack = onBack,
     )
 

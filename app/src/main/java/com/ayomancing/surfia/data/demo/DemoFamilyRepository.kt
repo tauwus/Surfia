@@ -92,30 +92,31 @@ class DemoFamilyRepository(
         category: ContentCategory?,
         source: RuleSource,
         path: String,
+        childId: String?,
     ): Result<Unit> =
-        write { putRule(requireDomain(domain), blocked, category, source, path) }
+        write { putRule(requireDomain(domain), blocked, category, source, path, childId) }
 
-    override suspend fun deleteRule(domain: String, path: String): Result<Unit> = write {
+    override suspend fun deleteRule(domain: String, path: String, childId: String?): Result<Unit> = write {
         val key = requireDomain(domain)
-        rules.update { list -> list.filterNot { it.key == ruleKey(key, path) } }
+        rules.update { list -> list.filterNot { it.key == ruleKey(key, path, childId) } }
     }
 
-    override suspend fun setAppBlocked(packageName: String, appName: String, blocked: Boolean): Result<Unit> = write {
+    override suspend fun setAppBlocked(packageName: String, appName: String, blocked: Boolean, childId: String?): Result<Unit> = write {
         require(packageName.isNotBlank()) { "Empty package name" }
         require(!blocked || !isAlwaysAllowedApp(packageName)) { "$appName tidak bisa diblokir." }
-        val key = appRuleKey(packageName)
+        val key = appRuleKey(packageName, childId)
         rules.update { list ->
             val others = list.filterNot { it.key == key }
             if (!blocked) {
                 others
             } else {
-                listOf(BlockRule(packageName, true, null, RuleSource.Parent, clock(), kind = RuleKind.App, appName = appName)) + others
+                listOf(BlockRule(packageName, true, null, RuleSource.Parent, clock(), kind = RuleKind.App, appName = appName, childId = childId)) + others
             }
         }
     }
 
-    private fun putRule(domain: String, blocked: Boolean, category: ContentCategory?, source: RuleSource, path: String = "") {
-        val rule = BlockRule(domain, blocked, category, source, clock(), path)
+    private fun putRule(domain: String, blocked: Boolean, category: ContentCategory?, source: RuleSource, path: String = "", childId: String? = null) {
+        val rule = BlockRule(domain, blocked, category, source, clock(), path, childId = childId)
         rules.update { list -> listOf(rule) + list.filterNot { it.key == rule.key } }
     }
 
@@ -146,14 +147,16 @@ class DemoFamilyRepository(
         val incident = requireNotNull(incidents.value.find { it.id == incidentId }) { "Incident $incidentId not found" }
         incidents.update { list -> list.map { if (it.id == incidentId) it.copy(decision = decision) else it } }
         val target = incident.decisionTarget()
+        val childId = incident.childId.takeIf { it.isNotBlank() }
         if (decision != Decision.Pending && target != null) {
-            putRule(target.first, blocked = decision == Decision.Blocked, category = incident.category, source = RuleSource.Parent, path = target.second)
+            putRule(target.first, blocked = decision == Decision.Blocked, category = incident.category, source = RuleSource.Parent, path = target.second, childId = childId)
         } else if (decision == Decision.Blocked && target == null) {
             val pkg = (incident.sourceApp ?: incident.domain.takeIf { '.' in it })?.takeIf { !isAlwaysAllowedApp(it) }
             if (pkg != null) {
+                val key = appRuleKey(pkg, childId)
                 rules.update { list ->
-                    val others = list.filterNot { it.isApp && it.domain == pkg }
-                    listOf(BlockRule(pkg, true, null, RuleSource.Parent, clock(), kind = RuleKind.App, appName = incident.sourceLabel)) + others
+                    val others = list.filterNot { it.key == key }
+                    listOf(BlockRule(pkg, true, null, RuleSource.Parent, clock(), kind = RuleKind.App, appName = incident.sourceLabel, childId = childId)) + others
                 }
             }
         }

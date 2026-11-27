@@ -18,6 +18,7 @@ import com.ayomancing.surfia.data.firebase.FirebaseAuthRepository
 import com.ayomancing.surfia.data.firebase.FirestoreFamilyRepository
 import com.ayomancing.surfia.data.local.CachedFamilyRepository
 import com.ayomancing.surfia.data.local.SurfiaDatabase
+import com.ayomancing.surfia.data.model.DeviceRole
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -52,6 +53,7 @@ private class DefaultAppContainer(
         remote = remote,
         rules = family.rules().stateIn(scope, SharingStarted.Eagerly, emptyList()),
         onRemoteFailure = { if (BuildConfig.DEBUG) android.util.Log.d("SurfiaClassifier", "LLM call failed: $it") },
+        activeChildId = { (session.role.value as? DeviceRole.ChildDevice)?.childId },
     )
 }
 

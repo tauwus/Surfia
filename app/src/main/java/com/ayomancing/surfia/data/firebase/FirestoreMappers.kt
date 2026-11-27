@@ -154,6 +154,7 @@ internal fun ruleFromMap(id: String, data: Map<String, Any?>): BlockRule = Block
     path = data.stringOrNull(Fs.PATH).orEmpty(),
     kind = RuleKind.fromId(data[Fs.RULE_KIND] as? String),
     appName = data.stringOrNull(Fs.APP_NAME),
+    childId = data.stringOrNull(Fs.CHILD_ID),
 )
 
 /**
@@ -168,6 +169,7 @@ internal fun ruleToMap(
     path: String = "",
     kind: RuleKind = RuleKind.Site,
     appName: String? = null,
+    childId: String? = null,
 ): Map<String, Any?> =
     mapOf(
         Fs.DOMAIN to domain,
@@ -177,6 +179,7 @@ internal fun ruleToMap(
         Fs.SOURCE to source.id,
         Fs.RULE_KIND to kind.id,
         Fs.APP_NAME to appName,
+        Fs.CHILD_ID to childId,
     )
 
 // ---- incidents --------------------------------------------------------------------------------

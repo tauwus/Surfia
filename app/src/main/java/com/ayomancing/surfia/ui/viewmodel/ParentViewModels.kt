@@ -80,13 +80,22 @@ class HomeViewModel(
         val period = ReportPeriod.fromIndex(picked.periodIndex)
         val summary = ReportAggregator.summarize(visitList, period, clock.instant(), zone)
         // Only whole-site rules lock a row: a row stands for a site, not one of its pages.
-        val blockedDomains = rules.filter { !it.isApp && it.blocked && it.path.isEmpty() }.mapTo(HashSet()) { it.domain }
+        val wholeSiteRules = rules.filter { !it.isApp && it.blocked && it.path.isEmpty() }
+        val childNames = kids.associate { it.id to it.name }
 
-        // One row per site: its latest visit (the list is newest first).
-        val latest = visitList.distinctBy { normalizeDomain(it.domain.ifBlank { it.url }) }.take(MAX_ROWS)
+        // One row per site (or per child + site when "Semua anak" is selected): its latest visit.
+        val latest = visitList.distinctBy { visit ->
+            val domain = normalizeDomain(visit.domain.ifBlank { visit.url })
+            if (picked.childId == null) visit.childId to domain else domain
+        }.take(MAX_ROWS)
         rowVisits = latest.associateBy { it.id }
         val rows = latest.map { visit ->
-            visit.toActivityItem(zone, blockedNow = normalizeDomain(visit.domain.ifBlank { visit.url }) in blockedDomains)
+            val domain = normalizeDomain(visit.domain.ifBlank { visit.url })
+            val isBlocked = wholeSiteRules.any { rule ->
+                rule.domain == domain && (rule.childId == null || rule.childId == visit.childId)
+            }
+            val badgeName = if (picked.childId == null) childNames[visit.childId] else null
+            visit.toActivityItem(zone, blockedNow = isBlocked, childName = badgeName)
         }
         State(
             parentName = account?.name.orEmpty().trim().substringBefore(' '),
@@ -117,12 +126,14 @@ class HomeViewModel(
         saved[KEY_CONFIRMING] = null
     }
 
-    /** Blocks the site of [item], or allows it again; the rule applies to the whole family. */
+    /** Blocks the site of [item], or allows it again; applies only to that child. */
     fun confirmLock(item: ActivityItem) {
         dismissLock()
-        val category = rowVisits[item.id]?.category?.takeIf { it.isNegative }
+        val visit = rowVisits[item.id]
+        val category = visit?.category?.takeIf { it.isNegative }
+        val childId = visit?.childId?.takeIf { it.isNotBlank() } ?: selectedChildId.value
         viewModelScope.launch {
-            family.setRule(item.domain, blocked = !item.isBlocked, category = category, source = RuleSource.Parent)
+            family.setRule(item.domain, blocked = !item.isBlocked, category = category, source = RuleSource.Parent, childId = childId)
                 .onFailure { say(it.message ?: "Gagal mengubah aturan.") }
         }
     }
@@ -140,7 +151,7 @@ class HomeViewModel(
 class LaporanViewModel(
     private val saved: SavedStateHandle,
     private val family: FamilyRepository,
-    childId: String,
+    private val childId: String,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : MessageViewModel() {
 
@@ -190,10 +201,10 @@ class LaporanViewModel(
         saved[KEY_PERIOD] = index
     }
 
-    /** Blocks or unblocks [app] on every child's phone (app rules are family-wide). */
+    /** Blocks or unblocks [app] on this child's phone only. */
     fun setAppBlocked(app: AppItem, blocked: Boolean) {
         viewModelScope.launch {
-            family.setAppBlocked(app.packageName, app.name, blocked)
+            family.setAppBlocked(app.packageName, app.name, blocked, childId = childId)
                 .onSuccess { say(if (blocked) "${app.name} diblokir di HP anak." else "${app.name} tidak diblokir lagi.") }
                 .onFailure { say(it.message ?: "Gagal mengubah blokir aplikasi.") }
         }

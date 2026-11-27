@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import com.ayomancing.surfia.ui.screens.child.BlockReason
 import java.time.Instant
@@ -97,12 +98,14 @@ class SurfiaAccessibilityService : AccessibilityService() {
         usage = AppUsageTracker(onUsage = ::saveUsage)
 
         val container = appContainer
-        blockedApps = container.family.rules()
-            .map { rules -> rules.filter { it.isApp && it.blocked }.mapTo(HashSet()) { it.domain } }
-            .stateIn(scope, SharingStarted.Eagerly, emptySet())
         val who = monitoredChild(container.session.role, container.family.children())
             .stateIn(scope, SharingStarted.Eagerly, null)
         child = who
+        blockedApps = combine(container.family.rules(), who) { rules, activeChild ->
+            val activeId = activeChild?.id ?: return@combine emptySet()
+            rules.filter { it.isApp && it.blocked && (it.childId == null || it.childId == activeId) }
+                .mapTo(HashSet()) { it.domain }
+        }.stateIn(scope, SharingStarted.Eagerly, emptySet())
         monitor = ScreenMonitor(
             classifier = container.classifier,
             family = container.family,

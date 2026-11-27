@@ -119,24 +119,27 @@ class FirestoreFamilyRepository(
         category: ContentCategory?,
         source: RuleSource,
         path: String,
+        childId: String?,
     ): Result<Unit> =
         write { uid ->
             val host = requireDomain(domain)
-            rules(uid).document(ruleKey(host, path)).set(ruleToMap(host, blocked, category, source, path) + updatedNow()).await()
+            rules(uid).document(ruleKey(host, path, childId))
+                .set(ruleToMap(host, blocked, category, source, path, childId = childId) + updatedNow())
+                .await()
             Unit
         }
 
-    override suspend fun deleteRule(domain: String, path: String): Result<Unit> = write { uid ->
-        rules(uid).document(ruleKey(requireDomain(domain), path)).delete().await()
+    override suspend fun deleteRule(domain: String, path: String, childId: String?): Result<Unit> = write { uid ->
+        rules(uid).document(ruleKey(requireDomain(domain), path, childId)).delete().await()
         Unit
     }
 
-    override suspend fun setAppBlocked(packageName: String, appName: String, blocked: Boolean): Result<Unit> = write { uid ->
+    override suspend fun setAppBlocked(packageName: String, appName: String, blocked: Boolean, childId: String?): Result<Unit> = write { uid ->
         require(packageName.isNotBlank()) { "Empty package name" }
         require(!blocked || !isAlwaysAllowedApp(packageName)) { "$appName tidak bisa diblokir." }
-        val doc = rules(uid).document(appRuleKey(packageName))
+        val doc = rules(uid).document(appRuleKey(packageName, childId))
         if (blocked) {
-            val rule = ruleToMap(packageName, true, null, RuleSource.Parent, kind = RuleKind.App, appName = appName)
+            val rule = ruleToMap(packageName, true, null, RuleSource.Parent, kind = RuleKind.App, appName = appName, childId = childId)
             doc.set(rule + updatedNow()).await()
         } else {
             doc.delete().await()
@@ -200,6 +203,7 @@ class FirestoreFamilyRepository(
             mapOf(Fs.DECISION to decision.id, Fs.DECIDED_AT to FieldValue.serverTimestamp()),
         )
         val target = incident.decisionTarget()
+        val childId = incident.childId.takeIf { it.isNotBlank() }
         if (decision != Decision.Pending && target != null) {
             val (domain, path) = target
             val rule = ruleToMap(
@@ -208,8 +212,9 @@ class FirestoreFamilyRepository(
                 category = incident.category,
                 source = RuleSource.Parent,
                 path = path,
+                childId = childId,
             )
-            batch.set(rules(uid).document(ruleKey(domain, path)), rule + updatedNow())
+            batch.set(rules(uid).document(ruleKey(domain, path, childId)), rule + updatedNow())
         } else if (decision == Decision.Blocked && target == null) {
             val pkg = (incident.sourceApp ?: incident.domain.takeIf { '.' in it })?.takeIf { !isAlwaysAllowedApp(it) }
             if (pkg != null) {
@@ -220,8 +225,9 @@ class FirestoreFamilyRepository(
                     source = RuleSource.Parent,
                     kind = RuleKind.App,
                     appName = incident.sourceLabel,
+                    childId = childId,
                 )
-                batch.set(rules(uid).document(appRuleKey(pkg)), rule + updatedNow())
+                batch.set(rules(uid).document(appRuleKey(pkg, childId)), rule + updatedNow())
             }
         }
         batch.commit().await()

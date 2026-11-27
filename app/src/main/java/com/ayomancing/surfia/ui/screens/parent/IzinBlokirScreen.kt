@@ -32,12 +32,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +77,9 @@ data class SiteRule(
     val path: String = "",
     /** Set for a blocked app: its name; [domain] is then the package name. */
     val appName: String? = null,
+    val childId: String? = null,
+    /** Shown as a compact badge when "Semua anak" is selected. */
+    val childName: String? = null,
 ) {
     val isApp: Boolean get() = appName != null
 
@@ -114,6 +122,8 @@ fun IzinBlokirScreen(
     onScopeClick: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    scopeOptions: List<Pair<String?, String>> = emptyList(),
+    onSelectScope: (String?) -> Unit = {},
 ) {
     val visibleRules = remember(rules, tabIndex, query) {
         rules.filter { rule ->
@@ -150,7 +160,13 @@ fun IzinBlokirScreen(
                     Modifier.padding(bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    ScopeCard(title = scopeTitle, detail = scopeDetail, onClick = onScopeClick)
+                    ScopeCard(
+                        title = scopeTitle,
+                        detail = scopeDetail,
+                        options = scopeOptions,
+                        onSelectScope = onSelectScope,
+                        onClick = onScopeClick,
+                    )
                     SearchField(query = query, onQueryChange = onQueryChange)
                     FilterTabs(
                         labels = listOf(
@@ -243,45 +259,68 @@ private fun IzinBlokirHeader(onBack: () -> Unit) {
     }
 }
 
-/** "Atur akses untuk / Semua anak / Budi (6 tahun) · Sari (7 tahun)" with a chevron. */
+/** "Atur akses untuk / Semua anak / Budi (6 tahun) · Sari (7 tahun)" with a chevron and dropdown. */
 @Composable
-private fun ScopeCard(title: String, detail: String, onClick: () -> Unit) {
+private fun ScopeCard(
+    title: String,
+    detail: String,
+    options: List<Pair<String?, String>>,
+    onSelectScope: (String?) -> Unit,
+    onClick: () -> Unit,
+) {
     val colors = SurfiaTheme.colors
     val captionStyle = MaterialTheme.typography.bodySmall.copy(lineHeight = 14.sp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(76.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .background(Color.White)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(R.string.izin_blokir_scope_label), style = captionStyle, color = colors.textMuted)
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = colors.textStrong,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = detail,
-                style = captionStyle,
-                color = colors.textMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+    var expanded by remember { mutableStateOf(false) }
+
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(76.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .background(Color.White)
+                .clickable(role = Role.Button) {
+                    if (options.isNotEmpty()) expanded = true else onClick()
+                }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.izin_blokir_scope_label), style = captionStyle, color = colors.textMuted)
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    color = colors.textStrong,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = detail,
+                    style = captionStyle,
+                    color = colors.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                painter = painterResource(R.drawable.izin_blokir_ic_chevron_down),
+                contentDescription = stringResource(R.string.izin_blokir_scope_cd),
+                tint = colors.textMuted,
+                modifier = Modifier.size(width = 13.8.dp, height = 8.17.dp),
             )
         }
-        Icon(
-            painter = painterResource(R.drawable.izin_blokir_ic_chevron_down),
-            contentDescription = stringResource(R.string.izin_blokir_scope_cd),
-            tint = colors.textMuted,
-            modifier = Modifier.size(width = 13.8.dp, height = 8.17.dp),
-        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { (id, label) ->
+                DropdownMenuItem(
+                    text = { Text(label, style = MaterialTheme.typography.bodyMedium) },
+                    onClick = {
+                        expanded = false
+                        onSelectScope(id)
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -429,16 +468,34 @@ private fun RuleRow(rule: SiteRule, shape: Shape, showDivider: Boolean, onToggle
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = stringResource(
-                        if (rule.isBlocked) R.string.izin_blokir_status_blocked else R.string.izin_blokir_status_allowed,
-                        rule.category,
-                    ),
-                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
-                    color = if (rule.isBlocked) colors.blocked.onContainer else colors.textMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (rule.isBlocked) R.string.izin_blokir_status_blocked else R.string.izin_blokir_status_allowed,
+                            rule.category,
+                        ),
+                        style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
+                        color = if (rule.isBlocked) colors.blocked.onContainer else colors.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (!rule.childName.isNullOrBlank()) {
+                        Text(
+                            text = rule.childName,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .background(colors.cardInCard, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
             }
             if (rule.isBlocked) {
                 RuleActionButton(

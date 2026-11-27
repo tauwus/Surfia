@@ -117,18 +117,19 @@ class LakukanTindakanViewModel(
         .mapLatest { id -> id?.let { loadImage(it) } }
         .stateIn(viewModelScope, WhileSubscribed, null)
 
-    /** Whether the app the incident came from is blocked already (no "Blokir aplikasi" then). */
+    /** Whether the app the incident came from is blocked already for this child. */
     val appBlocked: StateFlow<Boolean> = combine(incidentFlow, family.rules()) { found, rules ->
         val pkg = found?.sourceApp
-        pkg != null && rules.any { it.isApp && it.blocked && it.domain == pkg }
+        pkg != null && rules.any { it.isApp && it.blocked && it.domain == pkg && (it.childId == null || it.childId == found.childId) }
     }.stateIn(viewModelScope, WhileSubscribed, false)
 
-    /** Blocks the incident's app on the children's phones and records the decision as Blocked. */
+    /** Blocks the incident's app on this child's phone and records the decision as Blocked. */
     fun blockApp(onDone: () -> Unit) {
         val found = incident.value ?: return
         val pkg = found.sourceApp?.takeIf { found.decisionTarget() == null } ?: return
+        val childId = found.childId.takeIf { it.isNotBlank() }
         viewModelScope.launch {
-            family.setAppBlocked(pkg, found.sourceLabel, blocked = true)
+            family.setAppBlocked(pkg, found.sourceLabel, blocked = true, childId = childId)
                 .onSuccess {
                     family.decide(found.id, Decision.Blocked)
                         .onSuccess { onDone() }
@@ -165,6 +166,7 @@ class IzinBlokirViewModel(
 ) : MessageViewModel() {
     val query: StateFlow<String> = saved.getStateFlow(KEY_QUERY, "")
     val tabIndex: StateFlow<Int> = saved.getStateFlow(KEY_TAB, 0)
+    val selectedChildId: StateFlow<String?> = saved.getStateFlow(KEY_CHILD, null)
 
     fun onQueryChange(value: String) {
         saved[KEY_QUERY] = value
@@ -174,23 +176,40 @@ class IzinBlokirViewModel(
         saved[KEY_TAB] = index
     }
 
-    val rules: StateFlow<List<SiteRule>> = family.rules()
-        .map { rules -> rules.map { it.toSiteRule() } }
-        .stateIn(viewModelScope, WhileSubscribed, emptyList())
+    fun selectChild(childId: String?) {
+        saved[KEY_CHILD] = childId
+    }
 
     val children: StateFlow<List<Child>> = family.children().stateIn(viewModelScope, WhileSubscribed, emptyList())
+
+    val rules: StateFlow<List<SiteRule>> = combine(family.rules(), children, selectedChildId) { rules, kids, pickedChildId ->
+        val childNames = kids.associate { it.id to it.name }
+        val visible = if (pickedChildId == null) {
+            rules
+        } else {
+            rules.filter { it.childId == null || it.childId == pickedChildId }
+        }
+        visible.map { rule ->
+            val badge = if (pickedChildId == null) {
+                rule.childId?.let { childNames[it] } ?: "Semua"
+            } else {
+                null
+            }
+            rule.toSiteRule(childName = badge)
+        }
+    }.stateIn(viewModelScope, WhileSubscribed, emptyList())
 
     fun toggle(rule: SiteRule) {
         viewModelScope.launch {
             if (rule.isApp) {
                 // App rules only block; "allowing" one removes it.
-                family.setAppBlocked(rule.domain, rule.label, blocked = !rule.isBlocked)
+                family.setAppBlocked(rule.domain, rule.label, blocked = !rule.isBlocked, childId = rule.childId)
                     .onSuccess { if (rule.isBlocked) say("${rule.label} tidak diblokir lagi.") }
                     .onFailure { say(it.message ?: "Gagal mengubah aturan.") }
                 return@launch
             }
             val category = ContentCategory.entries.firstOrNull { it.label == rule.category }
-            family.setRule(rule.domain, !rule.isBlocked, category, RuleSource.Parent, path = rule.path)
+            family.setRule(rule.domain, !rule.isBlocked, category, RuleSource.Parent, path = rule.path, childId = rule.childId)
                 .onFailure { say(it.message ?: "Gagal mengubah aturan.") }
         }
     }
@@ -199,7 +218,7 @@ class IzinBlokirViewModel(
         val domain = normalizeDomain(input)
         if (domain.isEmpty() || '.' !in domain) return say("Masukkan alamat website, misalnya contoh.com.")
         viewModelScope.launch {
-            family.setRule(domain, blocked, null, RuleSource.Parent)
+            family.setRule(domain, blocked, null, RuleSource.Parent, childId = selectedChildId.value)
                 .onSuccess { onDone() }
                 .onFailure { say(it.message ?: "Gagal menambah website.") }
         }
@@ -208,6 +227,7 @@ class IzinBlokirViewModel(
     private companion object {
         const val KEY_QUERY = "izinBlokir.query"
         const val KEY_TAB = "izinBlokir.tab"
+        const val KEY_CHILD = "izinBlokir.childId"
     }
 }
 

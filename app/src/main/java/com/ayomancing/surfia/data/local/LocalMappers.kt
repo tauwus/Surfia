@@ -47,6 +47,7 @@ fun BlockRule.toEntity() = RuleEntity(
     updatedAt = updatedAt.toEpochMilli(),
     kind = kind.id,
     appName = appName,
+    childId = childId,
 )
 
 fun RuleEntity.toRule() = BlockRule(
@@ -58,6 +59,7 @@ fun RuleEntity.toRule() = BlockRule(
     path = path,
     kind = RuleKind.fromId(kind),
     appName = appName,
+    childId = childId,
 )
 
 fun Incident.toEntity() = IncidentEntity(

@@ -55,7 +55,7 @@ object AppReport {
             it.childId == childId && it.sourceApp != null && it.decisionTarget() == null &&
                 (start == null || !it.createdAt.isBefore(start))
         }
-        val blockedApps = rules.filter { it.isApp && it.blocked }
+        val blockedApps = rules.filter { it.isApp && it.blocked && (it.childId == null || it.childId == childId) }
 
         val names = HashMap<String, String>()
         // Later sources win: the rule's stored name, then incidents, then the newest usage.
