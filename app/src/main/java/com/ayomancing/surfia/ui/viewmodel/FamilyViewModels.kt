@@ -89,17 +89,12 @@ class NotifikasiViewModel(
     fun decide(incidentId: String, decision: Decision) {
         viewModelScope.launch {
             val incident = latestIncidents.firstOrNull { it.id == incidentId }
-            val appPkg = incident?.sourceApp?.takeIf {
-                decision == Decision.Blocked && incident.decisionTarget() == null && !isAlwaysAllowedApp(it)
-            }
-            if (appPkg != null) {
-                family.setAppBlocked(appPkg, incident.sourceLabel, blocked = true).onFailure {
-                    say(it.message ?: "Gagal memblokir aplikasi.")
-                    return@launch
-                }
-            }
+            val blockedAppLabel = incident?.takeIf {
+                decision == Decision.Blocked && it.decisionTarget() == null &&
+                    (it.sourceApp ?: it.domain.takeIf { d -> '.' in d })?.let { pkg -> !isAlwaysAllowedApp(pkg) } == true
+            }?.sourceLabel
             family.decide(incidentId, decision)
-                .onSuccess { if (appPkg != null) say("${incident.sourceLabel} diblokir di HP anak.") }
+                .onSuccess { if (blockedAppLabel != null) say("$blockedAppLabel diblokir di HP anak.") }
                 .onFailure { say(it.message ?: "Gagal menyimpan keputusan.") }
         }
     }

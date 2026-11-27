@@ -18,6 +18,7 @@ import com.ayomancing.surfia.data.model.appRuleKey
 import com.ayomancing.surfia.data.model.appUsageId
 import com.ayomancing.surfia.data.model.decisionTarget
 import com.ayomancing.surfia.data.model.ruleKey
+import com.ayomancing.surfia.data.model.sourceLabel
 import com.ayomancing.surfia.data.model.Visit
 import com.ayomancing.surfia.data.model.normalizeDomain
 import com.google.firebase.firestore.CollectionReference
@@ -209,6 +210,19 @@ class FirestoreFamilyRepository(
                 path = path,
             )
             batch.set(rules(uid).document(ruleKey(domain, path)), rule + updatedNow())
+        } else if (decision == Decision.Blocked && target == null) {
+            val pkg = (incident.sourceApp ?: incident.domain.takeIf { '.' in it })?.takeIf { !isAlwaysAllowedApp(it) }
+            if (pkg != null) {
+                val rule = ruleToMap(
+                    domain = pkg,
+                    blocked = true,
+                    category = null,
+                    source = RuleSource.Parent,
+                    kind = RuleKind.App,
+                    appName = incident.sourceLabel,
+                )
+                batch.set(rules(uid).document(appRuleKey(pkg)), rule + updatedNow())
+            }
         }
         batch.commit().await()
         Unit

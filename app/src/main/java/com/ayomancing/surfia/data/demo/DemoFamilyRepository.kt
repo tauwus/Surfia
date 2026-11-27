@@ -18,6 +18,7 @@ import com.ayomancing.surfia.data.model.appRuleKey
 import com.ayomancing.surfia.data.model.appUsageId
 import com.ayomancing.surfia.data.model.decisionTarget
 import com.ayomancing.surfia.data.model.ruleKey
+import com.ayomancing.surfia.data.model.sourceLabel
 import com.ayomancing.surfia.data.model.Visit
 import com.ayomancing.surfia.data.model.normalizeDomain
 import kotlinx.coroutines.flow.Flow
@@ -147,6 +148,14 @@ class DemoFamilyRepository(
         val target = incident.decisionTarget()
         if (decision != Decision.Pending && target != null) {
             putRule(target.first, blocked = decision == Decision.Blocked, category = incident.category, source = RuleSource.Parent, path = target.second)
+        } else if (decision == Decision.Blocked && target == null) {
+            val pkg = (incident.sourceApp ?: incident.domain.takeIf { '.' in it })?.takeIf { !isAlwaysAllowedApp(it) }
+            if (pkg != null) {
+                rules.update { list ->
+                    val others = list.filterNot { it.isApp && it.domain == pkg }
+                    listOf(BlockRule(pkg, true, null, RuleSource.Parent, clock(), kind = RuleKind.App, appName = incident.sourceLabel)) + others
+                }
+            }
         }
     }
 
