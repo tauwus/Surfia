@@ -4,7 +4,7 @@ import android.app.Application
 import com.ayomancing.surfia.di.AppContainer
 import com.ayomancing.surfia.di.createAppContainer
 
-/** Builds the [AppContainer] once per process: Firebase when configured, demo data otherwise. */
+/** Builds the Firebase-backed [AppContainer] once per process. */
 class SurfiaApplication : Application() {
     lateinit var container: AppContainer
         private set

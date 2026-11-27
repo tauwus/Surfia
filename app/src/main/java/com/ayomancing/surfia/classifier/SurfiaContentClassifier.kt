@@ -17,7 +17,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Fungsi 1's decision engine: domain rules → cache → Gemini LLM ([remote]) → keyword fallback.
  * [classifyDomain] judges a site by its name before its page is read.
  *
- * - [remote] null means demo mode: text is judged by [KeywordClassifier], images are always Aman.
+ * - [remote] null means the Worker is not configured: text is judged by [KeywordClassifier],
+ *   images are always Aman.
  * - [rules] is the family's live rule list (whitelist + blacklist); the most specific matching
  *   domain wins, so a whitelisted `edu.example.com` beats a blacklisted `example.com`. A page
  *   rule (from a decision on an incident) beats any domain rule, but only on that exact page.

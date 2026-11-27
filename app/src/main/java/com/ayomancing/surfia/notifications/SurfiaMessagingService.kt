@@ -32,7 +32,6 @@ class SurfiaMessagingService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         val container = appContainer
-        if (container.isDemo) return
         // No role yet: PushTokenRegistrar registers the token once one is chosen.
         val role = container.session.role.value ?: return
         scope.launch { container.family.registerDevice(token, role) }

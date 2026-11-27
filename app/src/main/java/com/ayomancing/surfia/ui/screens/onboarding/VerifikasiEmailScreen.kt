@@ -44,7 +44,7 @@ import com.ayomancing.surfia.ui.theme.SurfiaTheme
  * user only has to tap it. There is no "I've verified" button: the caller checks on its own
  * (the link opens the app, and it also checks every few seconds and on return to the app), and
  * this screen shows that it is waiting. While [sending] the resend line shows a spinner; after
- * a send it counts down [resendInSeconds]. [hint] is an optional extra line (demo mode).
+ * a send it counts down [resendInSeconds].
  */
 @Composable
 fun VerifikasiEmailScreen(
@@ -54,7 +54,6 @@ fun VerifikasiEmailScreen(
     onChangeAccount: () -> Unit,
     modifier: Modifier = Modifier,
     sending: Boolean = false,
-    hint: String? = null,
 ) {
     AuthBackground(modifier) {
         BoxWithConstraints(
@@ -112,17 +111,6 @@ fun VerifikasiEmailScreen(
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (hint != null) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = hint,
-                            style = ArimoStyles.caption,
-                            color = MaterialTheme.colorScheme.primary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-
                     Spacer(Modifier.height(24.dp))
                     WaitingRow(Modifier.align(Alignment.CenterHorizontally))
 
@@ -228,7 +216,6 @@ private fun VerifikasiEmailResendPreview() {
             resendInSeconds = 0,
             onResend = {},
             onChangeAccount = {},
-            hint = "Mode demo: email tidak dikirim",
         )
     }
 }

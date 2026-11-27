@@ -26,14 +26,10 @@ abstract class SurfiaDatabase : RoomDatabase() {
     companion object {
         private const val NAME = "surfia.db"
 
-        /** The on-disk database of the real app. */
+        /** The on-disk cache of the Firestore-backed family data. */
         fun onDisk(context: Context): SurfiaDatabase =
             Room.databaseBuilder(context.applicationContext, SurfiaDatabase::class.java, NAME)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
-
-        /** Demo mode: sample data must not outlive the process, so nothing is written to disk. */
-        fun inMemory(context: Context): SurfiaDatabase =
-            Room.inMemoryDatabaseBuilder(context.applicationContext, SurfiaDatabase::class.java).build()
     }
 }

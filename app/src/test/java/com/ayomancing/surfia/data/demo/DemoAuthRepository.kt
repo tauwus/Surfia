@@ -12,8 +12,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Offline sign-in for demo mode: any well-formed email with a password of at least 6 characters
- * signs in as the sample parent (Naruto Uzumaki). Starts signed out.
+ * Test-only offline sign-in: any well-formed email with a password of at least 6 characters
+ * signs in as the sample parent. Starts signed out.
  *
  * Email verification: a newly registered account starts unverified. No email is sent; asking
  * for the link marks the address verified, as if the user had tapped it. The sample account

@@ -8,8 +8,8 @@ import com.ayomancing.surfia.data.DeviceSession
 import com.ayomancing.surfia.data.FamilyRepository
 
 /**
- * The app's single set of dependencies, created once in [SurfiaApplication]. With Firebase
- * configured it holds the Firebase implementations; without google-services.json, the demo ones.
+ * The app's single set of dependencies, created once in [SurfiaApplication]. It holds the
+ * Firebase implementations; Firebase configuration is required to run the app.
  * Activities, ViewModels, the accessibility service and the messaging service reach it through
  * [Context.appContainer].
  */
@@ -19,8 +19,6 @@ interface AppContainer {
     val session: DeviceSession
     val classifier: ContentClassifier
 
-    /** True when running on in-memory sample data (no Firebase project configured). */
-    val isDemo: Boolean
 }
 
 val Context.appContainer: AppContainer

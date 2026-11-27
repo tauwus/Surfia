@@ -37,7 +37,7 @@ HP (aplikasi Surfia) ──► Firebase Auth       daftar, login, email verifika
                               └──► Gemini API / Google AI Studio (opsional)
 ```
 
-**Mode demo.** Tanpa `app/google-services.json`, aplikasi berjalan di mode demo dengan data contoh. Di mode demo tidak ada email yang dikirim, dan verifikasi email langsung dianggap berhasil. Mode demo cocok untuk mencoba tampilan tanpa setup apa pun.
+**Firebase wajib untuk menjalankan aplikasi.** Tambahkan `app/google-services.json` dari Firebase Console sebelum menjalankan Surfia. Build masih dapat dibuat tanpa file tersebut, tetapi aplikasi akan menampilkan error konfigurasi Firebase saat dibuka.
 
 ## 1. Yang perlu disiapkan
 
@@ -468,23 +468,17 @@ Login dan verifikasi email tetap berjalan, karena keduanya memakai Firebase lang
    - **Emulator:** **Tools → Device Manager → + → Create Virtual Device**. Pilih misalnya *Pixel 8*, lalu pilih system image **API 35 atau lebih baru** dengan label **Google Play**. Emulator di bawah API 30 tidak bisa dipakai, karena aplikasi butuh minimal Android 11 (API 30).
 3. Pilih perangkatnya di toolbar atas, lalu klik **Run ▶**.
 
-### 4.3 Pastikan aplikasi tidak di mode demo
+### 4.3 Pastikan Firebase terhubung
 
 1. Di aplikasi, **Daftar** dengan email sungguhan.
 2. Di console Firebase, buka **Security → Authentication → tab Users**. Email tadi harus muncul di daftar.
 3. Buka **Databases & Storage → Firestore → tab Data**. Harus ada koleksi `families` dengan satu dokumen yang ID-nya sama dengan *User UID* di tab Users.
 
-Kalau email tidak muncul di tab Users, aplikasi masih di mode demo. Lihat [Masalah umum](#8-masalah-umum).
+Kalau email tidak muncul di tab Users, pastikan `google-services.json` berada di folder `app/` dan Gradle sudah di-sync.
 
 ## 5. Cara menguji
 
-> **Status saat ini:** baru langkah 1 (daftar, verifikasi email, login) yang tersambung di aplikasi. Langkah 2–4 butuh penyambungan yang belum dikerjakan:
-> - layar orang tua dan anak masih membaca data contoh, belum dari Firestore
-> - browser anak belum ada di navigasi
-> - token FCM belum didaftarkan
-> - service notifikasi belum dimasukkan ke `AndroidManifest.xml`
->
-> Backend-nya (Worker, aturan Firestore) sudah siap untuk langkah-langkah itu.
+> **Status saat ini:** Firebase Auth, Firestore, dan cache Room digunakan oleh aplikasi. Untuk klasifikasi Gemini dan push insiden, deploy Worker dan isi `surfia.apiUrl` di `local.properties`. Tanpa URL Worker, aplikasi masih dapat memakai filter kata kunci offline, tetapi klasifikasi gambar AI dan push insiden tidak tersedia. Pemantauan lintas aplikasi juga memerlukan izin Aksesibilitas dan perlu diuji di perangkat anak.
 
 1. **Daftar dan verifikasi.** Daftar dengan email kalian, lalu buka email verifikasinya di HP yang sama; periksa juga folder spam. Ketuk link-nya: aplikasi Surfia terbuka, menampilkan "Email berhasil diverifikasi", lalu lanjut ke *Pilih Pengguna*. Kalau link dibuka di komputer, halaman Firebase yang memverifikasi; aplikasi mengecek otomatis beberapa detik sekali dan lanjut sendiri.
 2. **HP orang tua.** Login, pilih *Orang Tua*, lalu izinkan notifikasi.
@@ -522,7 +516,7 @@ Kalau email tidak muncul di tab Users, aplikasi masih di mode demo. Lihat [Masal
 
 | Gejala | Penyebab dan solusi |
 |---|---|
-| Aplikasi selalu masuk mode demo | `google-services.json` belum ada, ada di folder yang salah (harus `app/`, bukan root), atau Gradle belum di-sync. |
+| Aplikasi menampilkan error "Firebase is not configured" | Tambahkan `google-services.json` di folder `app/`, pastikan package name `com.ayomancing.surfia`, lalu sync Gradle dan jalankan ulang. |
 | Build gagal: *No matching client found for package name* | Package name di console bukan `com.ayomancing.surfia`. Daftarkan ulang aplikasi Android dengan nama yang benar, lalu unduh `google-services.json` yang baru. |
 | Klasifikasi selalu memakai kata kunci / tidak ada push | `surfia.apiUrl` belum ada di `local.properties`, atau Gradle belum di-sync. |
 | `/v1/health` tidak bisa dibuka | URL salah, atau deploy belum selesai. Jalankan `npm run deploy` lagi dan salin URL dari hasilnya. |

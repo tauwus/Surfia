@@ -18,9 +18,8 @@ import java.time.Instant
 import java.time.LocalDate
 
 /*
- * Data-layer contracts. Firebase implementations live in data/firebase, in-memory demo ones in
- * data/demo (used when app/google-services.json is missing). Everything suspends or streams;
- * nothing blocks the main thread.
+ * Data-layer contracts. Firebase implementations live in data/firebase. Everything suspends or
+ * streams; nothing blocks the main thread.
  */
 
 /** Sign-in with email and password (Firebase Auth). */

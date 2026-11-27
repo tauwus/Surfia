@@ -12,5 +12,4 @@
     <string name="verify_change_account">Gunakan akun lain</string>
     <string name="verify_link_done">Email berhasil diverifikasi.</string>
     <string name="verify_link_failed">Link tidak bisa dibuka. Coba buka lagi dari email, atau kirim ulang link dari aplikasi.</string>
-    <string name="verify_demo_hint">Mode demo: email tidak dikirim. Akun langsung dianggap terverifikasi.</string>
 </resources>
