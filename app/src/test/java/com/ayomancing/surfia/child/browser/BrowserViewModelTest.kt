@@ -554,16 +554,16 @@ internal class FakeFamily : FamilyRepository {
     override suspend fun updateChild(child: Child): Result<Unit> = Result.success(Unit)
     override suspend fun setSaviorActive(childId: String, active: Boolean): Result<Unit> = Result.success(Unit)
     override fun rules(): Flow<List<BlockRule>> = flowOf(emptyList())
-    override suspend fun setRule(domain: String, blocked: Boolean, category: ContentCategory?, source: RuleSource, path: String): Result<Unit> =
+    override suspend fun setRule(domain: String, blocked: Boolean, category: ContentCategory?, source: RuleSource, path: String, childId: String?): Result<Unit> =
         Result.success(Unit)
-    override suspend fun deleteRule(domain: String, path: String): Result<Unit> = Result.success(Unit)
+    override suspend fun deleteRule(domain: String, path: String, childId: String?): Result<Unit> = Result.success(Unit)
     override suspend fun reportProtection(childId: String, running: Boolean): Result<Unit> = Result.success(Unit)
     override fun incidents(): Flow<List<Incident>> = flowOf(emptyList())
     override fun incident(id: String): Flow<Incident?> = emptyFlow()
     override suspend fun decide(incidentId: String, decision: Decision): Result<Unit> = Result.success(Unit)
     override suspend fun screenshot(incidentId: String): ByteArray? = null
     override fun visits(childId: String?, since: Instant): Flow<List<Visit>> = flowOf(emptyList())
-    override suspend fun setAppBlocked(packageName: String, appName: String, blocked: Boolean): Result<Unit> = Result.success(Unit)
+    override suspend fun setAppBlocked(packageName: String, appName: String, blocked: Boolean, childId: String?): Result<Unit> = Result.success(Unit)
     override fun appUsage(childId: String?, since: LocalDate): Flow<List<com.ayomancing.surfia.data.model.AppUsage>> = flowOf(emptyList())
 
     /** Each addAppUsage call, in order. */
