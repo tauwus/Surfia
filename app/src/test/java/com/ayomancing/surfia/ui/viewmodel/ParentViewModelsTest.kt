@@ -51,8 +51,9 @@ class ParentViewModelsTest {
         assertEquals(DemoSampleData.children().map { it.name }, all.children)
         assertNull(all.selectedChild)
         assertTrue(all.activities.isNotEmpty())
-        // One row per site.
-        assertEquals(all.activities.size, all.activities.distinctBy { it.domain }.size)
+        // With every child shown: one row per child and site, each with the child's name.
+        assertEquals(all.activities.size, all.activities.distinctBy { it.childName to it.domain }.size)
+        assertTrue(all.activities.all { it.childName != null })
         val allCount = all.summary.positiveCount + all.summary.negativeCount
 
         val firstChild = all.children.first()
@@ -61,6 +62,9 @@ class ParentViewModelsTest {
         val one = vm.state.value
         assertEquals(firstChild, one.selectedChild)
         assertTrue(one.summary.positiveCount + one.summary.negativeCount < allCount)
+        // One child: one row per site, no name badge.
+        assertEquals(one.activities.size, one.activities.distinctBy { it.domain }.size)
+        assertTrue(one.activities.all { it.childName == null })
     }
 
     @Test
