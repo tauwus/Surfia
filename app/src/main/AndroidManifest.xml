@@ -113,21 +113,6 @@
                 <action android:name="com.ayomancing.surfia.action.ALLOW_INCIDENT" />
             </intent-filter>
         </receiver>
-        <!-- Screen gallery for development. Listed after MainActivity so Android Studio's
-             "default activity" stays MainActivity; disabled in release builds. -->
-        <activity
-            android:name=".ui.dev.DevGalleryActivity"
-            android:enabled="${devGalleryEnabled}"
-            android:exported="true"
-            android:label="Surfia Galeri"
-            android:taskAffinity="com.ayomancing.surfia.gallery"
-            android:theme="@style/Theme.Surfia"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
     </application>
 
 </manifest>
