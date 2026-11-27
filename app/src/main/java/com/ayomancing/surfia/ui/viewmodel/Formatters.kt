@@ -89,22 +89,25 @@ fun Incident.toAccessRequest(zone: ZoneId, today: LocalDate): AccessRequest = Ac
     decision = decision.toAccessDecision(),
 )
 
-fun BlockRule.toSiteRule(): SiteRule = SiteRule(
+fun BlockRule.toSiteRule(childName: String? = null): SiteRule = SiteRule(
     id = key,
     domain = domain,
     category = category?.label ?: "Lainnya",
     isBlocked = blocked,
     path = path,
     appName = if (isApp) label else null,
+    childId = childId,
+    childName = childName,
 )
 
 /** A visit row on Home; [blockedNow] reflects the current rules, so the lock icon follows them. */
-fun Visit.toActivityItem(zone: ZoneId, blockedNow: Boolean): ActivityItem = ActivityItem(
+fun Visit.toActivityItem(zone: ZoneId, blockedNow: Boolean, childName: String? = null): ActivityItem = ActivityItem(
     id = id,
     domain = domain.ifBlank { url },
     time = formatVisitTime(createdAt, zone),
     isPositive = !category.isNegative,
     isBlocked = blockedNow,
+    childName = childName,
 )
 
 /** "< 1 menit", "45 menit", "1 jam 5 menit", "2 jam". */

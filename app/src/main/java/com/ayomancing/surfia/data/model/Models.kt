@@ -123,8 +123,10 @@ data class BlockRule(
     val path: String = "",
     val kind: RuleKind = RuleKind.Site,
     val appName: String? = null,
+    /** Child this rule applies to, or null for all children in the family. */
+    val childId: String? = null,
 ) {
-    val key: String get() = if (kind == RuleKind.App) appRuleKey(domain) else ruleKey(domain, path)
+    val key: String get() = if (kind == RuleKind.App) appRuleKey(domain, childId) else ruleKey(domain, path, childId)
 
     val isApp: Boolean get() = kind == RuleKind.App
 

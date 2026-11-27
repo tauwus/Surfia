@@ -37,6 +37,7 @@ data class RuleEntity(
     /** "site" or "app" ([com.ayomancing.surfia.data.model.RuleKind]). */
     val kind: String = "site",
     val appName: String? = null,
+    val childId: String? = null,
 )
 
 @Entity(tableName = "incidents", indices = [Index("createdAt")])

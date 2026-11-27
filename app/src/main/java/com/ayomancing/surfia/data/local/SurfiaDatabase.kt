@@ -16,7 +16,8 @@ import androidx.room.RoomDatabase
     ],
     // 2: page rules (RuleEntity.key, path) and the child devices' protection reports. The cache is rebuilt from the server on a version change.
     // 4: app usage, app rules (RuleEntity.kind, appName) and the app's name on incidents.
-    version = 4,
+    // 5: per-child rules (RuleEntity.childId).
+    version = 5,
     exportSchema = false,
 )
 abstract class SurfiaDatabase : RoomDatabase() {

@@ -38,15 +38,24 @@ class SurfiaContentClassifier(
     private val imagePreparer: (ByteArray) -> String? = { ImagePreparer.toBase64Jpeg(it) },
     /** Debug trace of why an LLM call failed (error type and message, never content). */
     private val onRemoteFailure: (String) -> Unit = {},
+    /** Active child on this device; null on parent devices or in unit tests. */
+    private val activeChildId: () -> String? = { null },
 ) : ContentClassifier {
 
     override fun ruleVerdict(url: String): Verdict? {
         val domain = normalizeDomain(url)
         if (domain.isEmpty()) return null
         val page = pagePath(url)
+        val childId = activeChildId()
         val rule = rules.value
-            .filter { !it.isApp && it.domain.isNotEmpty() && domainMatches(domain, it.domain) && (it.path.isEmpty() || it.path == page) }
-            .maxWithOrNull(compareBy<BlockRule>({ it.path.isNotEmpty() }, { it.domain.length }))
+            .filter {
+                !it.isApp &&
+                    (it.childId == null || it.childId == childId) &&
+                    it.domain.isNotEmpty() &&
+                    domainMatches(domain, it.domain) &&
+                    (it.path.isEmpty() || it.path == page)
+            }
+            .maxWithOrNull(compareBy<BlockRule>({ it.path.isNotEmpty() }, { it.childId != null }, { it.domain.length }))
             ?: return null
         return if (rule.blocked) {
             val category = rule.category?.takeIf { it.isNegative } ?: ContentCategory.Pornografi

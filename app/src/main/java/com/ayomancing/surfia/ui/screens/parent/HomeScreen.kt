@@ -75,6 +75,8 @@ data class ActivityItem(
     val time: String,
     val isPositive: Boolean,
     val isBlocked: Boolean,
+    /** Shown as a compact badge when "Semua anak" is selected. */
+    val childName: String? = null,
 )
 
 /** Bell button background (Figma: #D9D9D9 at 12% on the blue header; not in the theme). */
@@ -465,12 +467,31 @@ private fun ActivityRow(item: ActivityItem, onLockClick: () -> Unit) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = item.time,
-                style = MaterialTheme.typography.labelSmall,
-                color = SurfiaTheme.colors.textHint,
-                maxLines = 1,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = item.time,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SurfiaTheme.colors.textHint,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (!item.childName.isNullOrBlank()) {
+                    Text(
+                        text = item.childName,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .background(SurfiaTheme.colors.cardInCard, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
         }
         // 19dp icon with a 40dp round touch area that doesn't move it.
         Box(Modifier.size(19.dp), contentAlignment = Alignment.Center) {

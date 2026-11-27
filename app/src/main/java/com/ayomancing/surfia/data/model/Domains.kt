@@ -85,8 +85,11 @@ private val KNOWN_APP_NAMES = mapOf(
 )
 
 /** The id (and Firestore document id) of the rule that blocks an app; package names keep their case. */
-fun appRuleKey(packageName: String): String = "app:$packageName"
+fun appRuleKey(packageName: String, childId: String? = null): String =
+    if (childId.isNullOrBlank()) "app:$packageName" else "app:$childId:$packageName"
 
 /** A rule's id (also its Firestore document id): the domain, or the domain and its encoded page. */
-fun ruleKey(domain: String, path: String): String =
-    if (path.isEmpty()) domain else domain + URLEncoder.encode(path, "UTF-8") // The Charset overload is API 33+.
+fun ruleKey(domain: String, path: String, childId: String? = null): String {
+    val base = if (path.isEmpty()) domain else domain + URLEncoder.encode(path, "UTF-8") // The Charset overload is API 33+.
+    return if (childId.isNullOrBlank()) base else "child:$childId~$base"
+}

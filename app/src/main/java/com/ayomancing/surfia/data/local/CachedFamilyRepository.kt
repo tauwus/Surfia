@@ -100,12 +100,14 @@ class CachedFamilyRepository(
         category: ContentCategory?,
         source: RuleSource,
         path: String,
-    ): Result<Unit> = remote.setRule(domain, blocked, category, source, path)
+        childId: String?,
+    ): Result<Unit> = remote.setRule(domain, blocked, category, source, path, childId)
 
-    override suspend fun deleteRule(domain: String, path: String): Result<Unit> = remote.deleteRule(domain, path)
+    override suspend fun deleteRule(domain: String, path: String, childId: String?): Result<Unit> =
+        remote.deleteRule(domain, path, childId)
 
-    override suspend fun setAppBlocked(packageName: String, appName: String, blocked: Boolean): Result<Unit> =
-        remote.setAppBlocked(packageName, appName, blocked)
+    override suspend fun setAppBlocked(packageName: String, appName: String, blocked: Boolean, childId: String?): Result<Unit> =
+        remote.setAppBlocked(packageName, appName, blocked, childId)
 
     override suspend fun addAppUsage(
         childId: String,

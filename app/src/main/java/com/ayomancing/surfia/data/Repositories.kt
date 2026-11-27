@@ -100,14 +100,15 @@ interface FamilyRepository {
         category: ContentCategory?,
         source: RuleSource,
         path: String = "",
+        childId: String? = null,
     ): Result<Unit>
-    suspend fun deleteRule(domain: String, path: String = ""): Result<Unit>
+    suspend fun deleteRule(domain: String, path: String = "", childId: String? = null): Result<Unit>
 
     /**
-     * Blocks the app [packageName] on every child's phone ([com.ayomancing.surfia.data.model.RuleKind.App]),
-     * or unblocks it by deleting that rule. [appName] is stored for the parent to read.
+     * Blocks the app [packageName] on the child's phone (or all children if [childId] is null)
+     * ([com.ayomancing.surfia.data.model.RuleKind.App]), or unblocks it by deleting that rule.
      */
-    suspend fun setAppBlocked(packageName: String, appName: String, blocked: Boolean): Result<Unit>
+    suspend fun setAppBlocked(packageName: String, appName: String, blocked: Boolean, childId: String? = null): Result<Unit>
 
     /** Newest first. */
     fun incidents(): Flow<List<Incident>>

@@ -43,7 +43,8 @@ service cloud.firestore {
           && data().source in ['parent', 'auto']
           && (data().get('category', null) == null || isCategory(data().category))
           && data().get('kind', 'site') in ['site', 'app']
-          && isOptionalString(data().get('appName', null));
+          && isOptionalString(data().get('appName', null))
+          && isOptionalString(data().get('childId', null));
       }
 
       match /incidents/{incidentId} {
