@@ -104,15 +104,6 @@ fun SurfiaNavHost(
             }
     }
 
-    // Demo mode has no Cloud Worker to push FCM: show local notifications for new incidents.
-    LaunchedEffect(container) {
-        container.auth.account.map { it?.uid }.distinctUntilChanged().collectLatest { uid ->
-            if (uid != null) {
-                PushTokenRegistrar.localIncidentAlerts(this, container, context)
-            }
-        }
-    }
-
     // An incident notification was tapped (MainActivity): open Lakukan Tindakan.
     LaunchedEffect(incidentId) {
         val id = incidentId ?: return@LaunchedEffect

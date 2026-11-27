@@ -200,7 +200,6 @@ fun VerifikasiEmailRoute(onVerified: () -> Unit, onChangeAccount: () -> Unit) {
         onResend = vm::resend,
         onChangeAccount = onChangeAccount,
         sending = state.sending,
-        hint = if (container.isDemo) stringResource(R.string.verify_demo_hint) else null,
     )
 }
 

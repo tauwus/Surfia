@@ -18,9 +18,9 @@ import java.time.ZoneId
 import kotlin.random.Random
 
 /**
- * Sample family for demo mode. Visits come from a seeded [Random], so every run (and every test)
- * sees the same data relative to `now`: mostly safe browsing, more negative content in the
- * evening and late at night, and a clear rise in the last 7 days for anomaly detection.
+ * Deterministic test fixtures for a sample family. Visits are seeded so tests see the same data
+ * relative to `now`: mostly safe browsing, more negative content in the evening, and a clear rise
+ * in the last 7 days for anomaly detection.
  */
 object DemoSampleData {
 

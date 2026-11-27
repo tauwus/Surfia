@@ -12,8 +12,6 @@ import com.ayomancing.surfia.data.AuthRepository
 import com.ayomancing.surfia.data.DeviceSession
 import com.ayomancing.surfia.data.FamilyRepository
 import com.ayomancing.surfia.data.SharedPrefsDeviceSession
-import com.ayomancing.surfia.data.demo.DemoAuthRepository
-import com.ayomancing.surfia.data.demo.DemoFamilyRepository
 import com.ayomancing.surfia.data.firebase.FirebaseAuthRepository
 import com.ayomancing.surfia.data.firebase.FirestoreFamilyRepository
 import com.ayomancing.surfia.data.local.CachedFamilyRepository
@@ -30,13 +28,14 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.tasks.await
 
 /**
- * Picks the implementations: Firebase when the google-services plugin has configured a
- * FirebaseApp (app/google-services.json present), otherwise the in-memory demo ones.
+ * Firebase is required: configure app/google-services.json before running the application.
  */
 fun createAppContainer(context: Context): AppContainer {
     val app = context.applicationContext
-    val firebaseConfigured = FirebaseApp.getApps(app).isNotEmpty()
-    return if (firebaseConfigured) firebaseContainer(app) else demoContainer(app)
+    check(FirebaseApp.getApps(app).isNotEmpty()) {
+        "Firebase is not configured. Add app/google-services.json for com.ayomancing.surfia and sync Gradle."
+    }
+    return firebaseContainer(app)
 }
 
 private class DefaultAppContainer(
@@ -44,7 +43,6 @@ private class DefaultAppContainer(
     override val family: FamilyRepository,
     override val session: DeviceSession,
     remote: RemoteClassifier?,
-    override val isDemo: Boolean,
 ) : AppContainer {
     /** Lives as long as the process; keeps the rules snapshot the classifier reads. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -81,24 +79,5 @@ private fun firebaseContainer(context: Context): AppContainer {
         family = family,
         session = SharedPrefsDeviceSession(context),
         remote = api?.let(::WorkerRemoteClassifier),
-        isDemo = false,
-    )
-}
-
-private fun demoContainer(context: Context): AppContainer {
-    val auth = DemoAuthRepository()
-    // Same path as the real app (reads through Room), but in memory: sample data isn't kept.
-    val family = CachedFamilyRepository(
-        remote = DemoFamilyRepository(auth),
-        dao = SurfiaDatabase.inMemory(context).familyDao(),
-        auth = auth,
-        scope = appScope(),
-    )
-    return DefaultAppContainer(
-        auth = auth,
-        family = family,
-        session = SharedPrefsDeviceSession(context),
-        remote = null,
-        isDemo = true,
     )
 }

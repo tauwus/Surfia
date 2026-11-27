@@ -32,8 +32,8 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * In-memory [FamilyRepository] seeded with [DemoSampleData], for running without Firebase. Data
- * lives as long as the process. Flows are empty while [auth] is signed out.
+ * Test-only in-memory [FamilyRepository] seeded with [DemoSampleData]. Flows are empty while
+ * [auth] is signed out.
  */
 class DemoFamilyRepository(
     private val auth: AuthRepository,

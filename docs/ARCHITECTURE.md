@@ -121,7 +121,6 @@ Every endpoint except the GET ones (`/v1/health`, `/auth/action`, `/.well-known/
 | `data` | `AuthRepository`, `FamilyRepository`, `DeviceSession` contracts |
 | `data/firebase` | Firebase implementations (Auth, Firestore, screenshot shrinking) |
 | `data/remote` | `SurfiaApi`, the HTTP client of the Worker |
-| `data/demo` | In-memory implementations with sample data. Used when `app/google-services.json` is missing, so the app runs without a Firebase project. |
 | `data/local` | Room cache (`surfia.db`): `FamilyDao`, entities, `CachedFamilyRepository` (see below) |
 | `data/report` | Fungsi 3 aggregation (pure Kotlin, unit-tested) |
 | `classifier` | `ContentClassifier`: rules → Gemini LLM (via the Worker) → keyword fallback, with a cache |
@@ -138,7 +137,7 @@ Every endpoint except the GET ones (`/v1/health`, `/auth/action`, `/.well-known/
 The parent screens read from Room, not from Firestore directly:
 
 ```
-Firestore (or demo) ──listen──▶ CachedFamilyRepository ──replace──▶ Room (surfia.db)
+Firestore ──listen──▶ CachedFamilyRepository ──replace──▶ Room (surfia.db)
                                         ▲                               │ Flow
                        writes ──────────┘                               ▼
                                                      ViewModel ──State──▶ stateless screen
@@ -151,7 +150,6 @@ Firestore (or demo) ──listen──▶ CachedFamilyRepository ──replace�
 - The cache belongs to one account (`CacheOwnerEntity`). Signing out or a different account
   empties it. The schema has no migrations yet: a version change drops and rebuilds the tables,
   which is safe because everything in it can be downloaded again.
-- The demo container uses an in-memory Room database.
 
 ## Navigation and state
 

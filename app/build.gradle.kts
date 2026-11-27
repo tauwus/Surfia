@@ -8,8 +8,8 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-// Firebase config comes from the Firebase console (see docs/SETUP.md). Until app/google-services.json
-// exists the app still builds and runs in demo mode with sample data.
+// Firebase config comes from the Firebase console (see docs/SETUP.md). Add app/google-services.json
+// to run the application.
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }

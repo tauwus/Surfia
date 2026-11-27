@@ -8,7 +8,7 @@ enum class VerdictSource {
     Rule,
     /** The Gemini LLM (Google AI Studio), through the Surfia Worker's /v1/classify endpoints. */
     Llm,
-    /** The offline keyword fallback (no network, LLM error, or demo mode). */
+    /** The offline keyword fallback (no network or LLM error). */
     Keyword,
     /** A recent result for the same content, from the in-memory cache. */
     Cache,
