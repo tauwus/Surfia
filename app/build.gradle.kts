@@ -53,12 +53,7 @@ android {
     }
 
     buildTypes {
-        debug {
-            // Turns on the "Surfia Galeri" launcher (DevGalleryActivity) in debug builds only.
-            manifestPlaceholders["devGalleryEnabled"] = "true"
-        }
         release {
-            manifestPlaceholders["devGalleryEnabled"] = "false"
             optimization {
                 enable = false
             }
