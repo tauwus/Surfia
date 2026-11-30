@@ -22,11 +22,23 @@ class WorkerRemoteClassifier(private val api: SurfiaApi) : RemoteClassifier {
                 if (url != null) put("url", url)
                 put("context", context.id)
             },
+            readTimeoutMs = IMAGE_READ_TIMEOUT_MS,
         )
 
     override suspend fun classifyDomain(domain: String): RemoteResult =
         call("/v1/classify/domain", mapOf("domain" to domain))
 
-    private suspend fun call(path: String, payload: Map<String, Any?>): RemoteResult =
-        parseRemoteResult(SurfiaApi.toKotlin(api.post(path, payload)))
+    private suspend fun call(path: String, payload: Map<String, Any?>, readTimeoutMs: Int? = null): RemoteResult {
+        val answer = if (readTimeoutMs == null) api.post(path, payload) else api.post(path, payload, readTimeoutMs)
+        return parseRemoteResult(SurfiaApi.toKotlin(answer))
+    }
+
+    private companion object {
+        /**
+         * The image upload counts against the socket timeout, so a slow uplink needs more than the
+         * default 5 s. Stays under [SurfiaContentClassifier.IMAGE_REMOTE_TIMEOUT_MILLIS] minus the
+         * 3 s connect timeout.
+         */
+        const val IMAGE_READ_TIMEOUT_MS = 12_000
+    }
 }

@@ -86,7 +86,8 @@ class SurfiaApi(
 
     companion object {
         // Blocking I/O isn't interrupted by coroutine cancellation, so connect + read stay under
-        // the classifier's 8 s budget (SurfiaContentClassifier.REMOTE_TIMEOUT_MILLIS).
+        // the classifier's 8 s budget (SurfiaContentClassifier.REMOTE_TIMEOUT_MILLIS). Image calls
+        // pass a longer read timeout (WorkerRemoteClassifier).
         private const val CONNECT_TIMEOUT_MS = 3_000
         private const val READ_TIMEOUT_MS = 5_000
         const val NETWORK_MESSAGE = "Tidak ada koneksi ke server Surfia. Periksa internet Anda lalu coba lagi."

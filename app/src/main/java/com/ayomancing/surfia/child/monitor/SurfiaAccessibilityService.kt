@@ -238,9 +238,14 @@ class SurfiaAccessibilityService : AccessibilityService() {
         lastCaptureAt = now
         if (!screenshotMonitor.shouldCapture(packageName)) return
 
+        val started = SystemClock.elapsedRealtime()
         val jpeg = capture.capture() ?: return
+        val captured = SystemClock.elapsedRealtime()
         // The app may have changed while the screenshot was taken; attribute it to what is in front now.
-        if (appInFront(SystemClock.elapsedRealtime()) == packageName) screenshotMonitor.onScreenshot(packageName, jpeg)
+        if (appInFront(captured) == packageName) {
+            screenshotMonitor.onScreenshot(packageName, jpeg)
+            trace("screenshot timing: capture ${captured - started} ms, ${jpeg.size / 1024} KB, check ${SystemClock.elapsedRealtime() - captured} ms")
+        }
     }
 
     /**
