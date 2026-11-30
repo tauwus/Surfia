@@ -24,17 +24,17 @@ Semua layanan di bawah ini memakai paket gratis dan **tidak butuh kartu kredit**
 |---|---|---|
 | Login, verifikasi email, database, push notification | **Firebase Spark**: Authentication, Firestore, Cloud Messaging (FCM) | Firestore: 50 ribu baca, 20 ribu tulis, dan 20 ribu hapus per hari, plus penyimpanan 1 GiB. Auth, email verifikasi, dan FCM gratis. Email Surfia lewat Resend gratis sampai 3.000 per bulan. |
 | Server (klasifikasi, kirim push) | **Cloudflare Workers** (paket Free) | 100 ribu request per hari. |
-| Klasifikasi konten | **LLM Gemini dari Google AI Studio**, *opsional* | Ada tier gratis dengan batas kuota dan syarat data, lihat [Biaya](#6-biaya). Tanpa key, aplikasi memakai filter kata kunci offline. |
+| Klasifikasi konten | **LLM DeepSeek** (DeepSeek Open Platform), *opsional* | Berbayar per token dari saldo deposit, ada syarat data, lihat [Biaya](#6-biaya). Tanpa key, aplikasi memakai filter kata kunci offline. |
 
 Alurnya:
 
 ```
 HP (aplikasi Surfia) ──► Firebase Auth       daftar, login, email verifikasi
         │           ──► Firestore           data keluarga, aturan, insiden, screenshot
-        └──────────────► Cloudflare Worker  klasifikasi (LLM Gemini) dan kirim push
+        └──────────────► Cloudflare Worker  klasifikasi (LLM DeepSeek) dan kirim push
                               │
                               ├──► Firestore REST + FCM (pakai service account)
-                              └──► Gemini API / Google AI Studio (opsional)
+                              └──► DeepSeek API (opsional)
 ```
 
 **Firebase wajib untuk menjalankan aplikasi.** Tambahkan `app/google-services.json` dari Firebase Console sebelum menjalankan Surfia. Build masih dapat dibuat tanpa file tersebut, tetapi aplikasi akan menampilkan error konfigurasi Firebase saat dibuka.
@@ -282,21 +282,22 @@ npx wrangler secret list
 
 Hasilnya harus menampilkan `GOOGLE_SERVICE_ACCOUNT`. Isinya tidak pernah ditampilkan.
 
-### 3.5 Secret Gemini (opsional)
+### 3.5 Secret DeepSeek (opsional)
 
-Klasifikasi konten memakai LLM **Gemini** lewat Gemini API dari Google AI Studio. **Lewati langkah ini** kalau tidak ingin memakainya. Tanpa key ini, aplikasi memakai filter kata kunci offline, dan gambar tidak diperiksa.
+Klasifikasi konten memakai LLM **DeepSeek** lewat DeepSeek API. **Lewati langkah ini** kalau tidak ingin memakainya. Tanpa key ini, aplikasi memakai filter kata kunci offline, dan gambar tidak diperiksa.
 
-1. Buka <https://aistudio.google.com/apikey>, login dengan akun Google, lalu buat API key (**Create API key**).
-2. Jalankan:
+1. Buka <https://platform.deepseek.com>, daftar atau login, lalu isi saldo di **Top up**. API DeepSeek tidak punya tier gratis; tanpa saldo setiap klasifikasi gagal (HTTP 402).
+2. Buat API key di **API keys → Create new API key**. Key hanya ditampilkan sekali.
+3. Jalankan:
 
    ```bash
-   npx wrangler secret put GEMINI_API_KEY
+   npx wrangler secret put DEEPSEEK_API_KEY
    ```
 
    Tempel key-nya saat diminta, lalu tekan Enter. Key ini hanya satu baris, jadi aman ditempel.
-3. Model diatur di `worker/wrangler.toml` lewat variabel `GEMINI_MODEL` (bawaan `gemini-3.5-flash-lite`). Daftar model ada di <https://ai.google.dev/gemini-api/docs/models>. Setelah mengganti model, deploy ulang Worker.
+4. Model diatur di `worker/wrangler.toml` lewat variabel `DEEPSEEK_MODEL` (bawaan `deepseek-flash`). Model harus bisa membaca gambar: `deepseek-flash` bisa, `deepseek-v4-pro` tidak. Daftar model ada di <https://api-docs.deepseek.com/quick_start/pricing>. Setelah mengganti model, deploy ulang Worker.
 
-Sebelum memakai tier gratis, baca bagian [Biaya](#6-biaya): ada syarat soal data dan usia pengguna.
+Sebelum memakai DeepSeek, baca bagian [Biaya](#6-biaya): ada syarat soal data dan anak.
 
 ### 3.6 Cek Worker
 
@@ -309,12 +310,12 @@ https://surfia-api.namakalian.workers.dev/v1/health
 Hasil yang benar:
 
 ```json
-{"ok":true,"classifier":false,"model":"gemini-3.5-flash-lite"}
+{"ok":true,"classifier":false,"model":"deepseek-flash"}
 ```
 
 - `classifier: false` artinya klasifikasi AI tidak aktif, dan aplikasi memakai filter kata kunci. Ini normal kalau langkah 3.5 dilewati.
-- `classifier: true` artinya `GEMINI_API_KEY` sudah terpasang. `model` adalah model Gemini yang dipakai.
-- `classifier: true` belum membuktikan key-nya benar. Kalau key salah, setiap klasifikasi gagal dan aplikasi diam-diam memakai filter kata kunci. Cek dengan `npx wrangler tail` dan cari baris `Gemini failed auth ...`.
+- `classifier: true` artinya `DEEPSEEK_API_KEY` sudah terpasang. `model` adalah model DeepSeek yang dipakai.
+- `classifier: true` belum membuktikan key-nya benar. Kalau key salah, setiap klasifikasi gagal dan aplikasi diam-diam memakai filter kata kunci. Cek dengan `npx wrangler tail` dan cari baris `DeepSeek failed auth ...` (key salah) atau `DeepSeek failed billing ...` (saldo habis).
 
 Endpoint ini tidak memeriksa service account, jadi hasil `ok: true` belum membuktikan secret di langkah 3.4 benar. Itu baru terbukti saat push pertama dikirim; pantau dengan `npx wrangler tail`.
 
@@ -334,7 +335,7 @@ Untuk mengembangkan Worker tanpa deploy:
    Salin hasilnya ke `.dev.vars` di antara tanda kutip tunggal:
    ```
    GOOGLE_SERVICE_ACCOUNT='{"type":"service_account",...}'
-   GEMINI_API_KEY=isi-kalau-ada
+   DEEPSEEK_API_KEY=isi-kalau-ada
    ```
 3. Jalankan `npm run dev`. Worker berjalan di `http://localhost:8787`.
 
@@ -455,7 +456,7 @@ surfia.apiUrl=https://surfia-api.namakalian.workers.dev
 Tanpa garis miring `/` di akhir juga tidak masalah.
 
 Kalau baris ini tidak diisi, aplikasi tetap jalan dengan dua keterbatasan:
-- Filter kata kunci dipakai, bukan LLM Gemini.
+- Filter kata kunci dipakai, bukan LLM DeepSeek.
 - Tidak ada push notification ke orang tua.
 
 Login dan verifikasi email tetap berjalan, karena keduanya memakai Firebase langsung. Bedanya, email verifikasi yang dikirim adalah email bawaan Firebase, bukan email Surfia dari `surfia.my.id`.
@@ -478,7 +479,7 @@ Kalau email tidak muncul di tab Users, pastikan `google-services.json` berada di
 
 ## 5. Cara menguji
 
-> **Status saat ini:** Firebase Auth, Firestore, dan cache Room digunakan oleh aplikasi. Untuk klasifikasi Gemini dan push insiden, deploy Worker dan isi `surfia.apiUrl` di `local.properties`. Tanpa URL Worker, aplikasi masih dapat memakai filter kata kunci offline, tetapi klasifikasi gambar AI dan push insiden tidak tersedia. Pemantauan lintas aplikasi juga memerlukan izin Aksesibilitas dan perlu diuji di perangkat anak.
+> **Status saat ini:** Firebase Auth, Firestore, dan cache Room digunakan oleh aplikasi. Untuk klasifikasi DeepSeek dan push insiden, deploy Worker dan isi `surfia.apiUrl` di `local.properties`. Tanpa URL Worker, aplikasi masih dapat memakai filter kata kunci offline, tetapi klasifikasi gambar AI dan push insiden tidak tersedia. Pemantauan lintas aplikasi juga memerlukan izin Aksesibilitas dan perlu diuji di perangkat anak.
 
 1. **Daftar dan verifikasi.** Daftar dengan email kalian, lalu buka email verifikasinya di HP yang sama; periksa juga folder spam. Ketuk link-nya: aplikasi Surfia terbuka, menampilkan "Email berhasil diverifikasi", lalu lanjut ke *Pilih Pengguna*. Kalau link dibuka di komputer, halaman Firebase yang memverifikasi; aplikasi mengecek otomatis beberapa detik sekali dan lanjut sendiri.
 2. **HP orang tua.** Login, pilih *Orang Tua*, lalu izinkan notifikasi.
@@ -494,15 +495,19 @@ Kalau email tidak muncul di tab Users, pastikan `google-services.json` berada di
 - **Firebase Spark dan Cloudflare Workers Free: $0.** Tidak ada kartu yang tersimpan, jadi kalian tidak bisa ditagih. Kalau kuota harian habis, layanan berhenti sampai kuota direset; tidak ada tagihan.
   - Pemakaian Firestore terlihat di **Databases & Storage → Firestore → tab Usage**.
   - Pemakaian Worker terlihat di dashboard Cloudflare (<https://dash.cloudflare.com>), di halaman Worker `surfia-api`.
-- **Gemini API (Google AI Studio)** untuk klasifikasi konten. Harga dan syarat bisa berubah, jadi cek <https://ai.google.dev/gemini-api/docs/pricing>.
-  - **Tier gratis** (tanpa billing): input dan output gratis, tetapi ada batas kuota per menit dan per hari untuk tiap project. Angkanya hanya terlihat di AI Studio (<https://aistudio.google.com/rate-limit>).
-    - Aplikasi bisa memanggil klasifikasi untuk setiap halaman, gambar, nama situs, dan screenshot, jadi kuota gratis bisa cepat habis.
-    - Kalau kuota habis, Worker menjawab 429. Teks lalu dinilai dengan filter kata kunci, sedangkan gambar tetap diburamkan dan dicoba lagi.
-  - **Tier berbayar** (billing aktif di project Google Cloud): `gemini-3.5-flash-lite` sekitar **US$0,30 per 1 juta input token** dan **US$2,50 per 1 juta output token** (termasuk token "thinking"). Satu halaman (dipotong 12.000 karakter, sekitar 3.000–4.000 token) kira-kira US$0,001.
-  - **Penting: syarat data dan usia.** Menurut syarat Gemini API (<https://ai.google.dev/gemini-api/terms>):
-    - Di tier gratis, Google memakai input dan output untuk mengembangkan produknya, dan **reviewer manusia bisa membacanya**. Google menyarankan agar data pribadi atau sensitif tidak dikirim ke tier gratis. Surfia mengirim teks halaman dan screenshot dari HP anak, jadi untuk pemakaian sungguhan pakai **tier berbayar**, yang datanya tidak dipakai untuk mengembangkan produk Google.
-    - API ini hanya untuk pengguna berusia 18 tahun ke atas, dan tidak boleh dipakai dalam aplikasi yang ditujukan untuk, atau kemungkinan diakses oleh, anak di bawah 18 tahun. Surfia dipakai di HP anak, jadi pastikan dulu pemakaian ini diizinkan sebelum dirilis ke pengguna sungguhan.
-  - Supaya tetap **$0** tanpa mengirim data ke Google, **jangan set `GEMINI_API_KEY`**. Worker akan menjawab 503 untuk klasifikasi, dan aplikasi memakai filter kata kunci offline. Hasilnya kurang akurat, dan **gambar tidak diperiksa**.
+- **DeepSeek API** untuk klasifikasi konten. Harga dan syarat bisa berubah, jadi cek <https://api-docs.deepseek.com/quick_start/pricing>.
+  - **Tidak ada tier gratis.** Pemakaian dipotong dari saldo deposit di <https://platform.deepseek.com>. Kalau saldo habis, Worker gagal dengan 402, dan aplikasi memakai filter kata kunci.
+  - `deepseek-flash` (per November 2026, per 1 juta token): input **US$0,30** (cache hit US$0,006), output **US$1,20**. Di luar jam sibuk harganya setengah. Jam sibuk: 01.00–04.00 dan 06.00–10.00 UTC, Senin–Jumat.
+    - Satu halaman (dipotong 12.000 karakter, sekitar 3.000–4.000 token) kira-kira US$0,001. Instruksi sistem yang sama di setiap permintaan bisa kena harga cache hit.
+    - Satu gambar paling banyak 1.024 token input, kira-kira US$0,0003–0,0005 per gambar atau screenshot.
+    - Mode "thinking" dimatikan di Worker, jadi output hanya jawaban JSON pendek (sekitar 20 token).
+  - Batas: 2.500 permintaan bersamaan per akun untuk `deepseek-flash`. Kalau lewat, Worker menjawab 429.
+  - **Penting: syarat data dan anak.** Menurut syarat dan kebijakan privasi DeepSeek (<https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html>):
+    - Data diproses dan disimpan di **Republik Rakyat Tiongkok**. Tidak ada pilihan lokasi lain.
+    - Kebijakan privasinya menyebut layanan DeepSeek **tidak ditujukan untuk anak** dan meminta data pribadi anak tidak dikirim. Surfia mengirim teks halaman dan screenshot dari HP anak, jadi pastikan pemakaian ini boleh sebelum dirilis ke pengguna sungguhan.
+    - Pengembang aplikasi (kalian) yang bertanggung jawab memberi tahu pengguna dan meminta persetujuan untuk pemrosesan data ini.
+    - Lama penyimpanan data API dan apakah data API dipakai untuk melatih model tidak disebut jelas.
+  - Supaya tetap **$0** tanpa mengirim data ke DeepSeek, **jangan set `DEEPSEEK_API_KEY`**. Worker akan menjawab 503 untuk klasifikasi, dan aplikasi memakai filter kata kunci offline. Hasilnya kurang akurat, dan **gambar tidak diperiksa**.
 
 ## 7. Batasan yang perlu diketahui
 

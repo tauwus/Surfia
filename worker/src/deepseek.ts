@@ -9,28 +9,33 @@ import {
 } from "./config";
 
 /*
- * Content classification with a Gemini LLM from Google AI Studio (the Gemini Developer API).
- * Endpoint: POST /v1beta/models/{model}:generateContent with the key in `x-goog-api-key`.
- * Docs: https://ai.google.dev/api/generate-content and https://ai.google.dev/gemini-api/docs/structured-output
+ * Content classification with a DeepSeek LLM (DeepSeek Open Platform, OpenAI-compatible API).
+ * Endpoint: POST https://api.deepseek.com/chat/completions with `Authorization: Bearer <key>`.
+ * Docs: https://api-docs.deepseek.com/api/create-chat-completion/ ,
+ * https://api-docs.deepseek.com/guides/json_mode and https://api-docs.deepseek.com/guides/vision/
  *
- * The model answers with JSON that a response schema fixes: the category, and what Surfia should
- * do about it. There are no scores and no thresholds; [decide] turns the answer into an action:
+ * The model answers with a JSON object (JSON mode; DeepSeek has no response schema, so the format
+ * is described in the system message and checked here): the category, and what Surfia should do
+ * about it. There are no scores and no thresholds; [decide] turns the answer into an action:
  *
  *   aman                                  → allow, never notify
  *   negative text, site name, app screen  → block; the model decides whether to notify the parent
  *   negative image on a browser page      → the model picks censor (cover the image) or block
  *                                           (the whole page), and whether to notify
- *   Google refuses the content            → block and notify
+ *   DeepSeek refuses the content          → block and notify
  *
  * A negative category is never shown: page text could otherwise talk the model into letting it
  * through. Page text, URLs and domains are untrusted, so they are sent as JSON data in the user
- * turn and the instructions live in the system instruction, which tells the model never to
- * follow them.
+ * message and the instructions live in the system message, which tells the model never to follow
+ * them.
  */
 
-/** Used when the GEMINI_MODEL var is not set. A stable model id, so verdicts don't drift silently. */
-export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
-const API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+/**
+ * Used when the DEEPSEEK_MODEL var is not set. Only deepseek-flash reads images (deepseek-v4-pro
+ * does not), and every request here may carry one.
+ */
+export const DEFAULT_DEEPSEEK_MODEL = "deepseek-flash";
+const ENDPOINT = "https://api.deepseek.com/chat/completions";
 
 /**
  * Whole-call budget, covering every attempt and backoff. Kept under the app's 8 s
@@ -39,14 +44,14 @@ const API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 const TIMEOUT_MS = 7_000;
 const MAX_ATTEMPTS = 2;
 /**
- * 500 = internal, 503 = overloaded, 504 = deadline. 429 is not retried: the free tier's quota is
- * per minute, so an immediate retry only burns another request; the app falls back instead.
+ * 500 = server error, 503 = overloaded, 504 = gateway timeout. 429 (too many concurrent requests
+ * for the account) is not retried: the app falls back to its keyword filter instead.
  */
 const RETRYABLE_STATUSES = new Set([500, 503, 504]);
 const BASE_BACKOFF_MS = 400;
 const MAX_BACKOFF_MS = 2_000;
-/** The answer is about 20 tokens; the rest is room for the model's (minimal) thinking. */
-const MAX_OUTPUT_TOKENS = 1_024;
+/** The answer is about 20 tokens; thinking is switched off, so this is only a safety cap. */
+const MAX_OUTPUT_TOKENS = 200;
 
 /** Criterion descriptions, tuned for Indonesian web content. */
 const CRITERIA: Record<Category, string> = {
@@ -166,88 +171,80 @@ export type InputKind = "text" | "domain" | "page_image" | "screen";
 /** `tindakan` values the model may answer with for a browser image. */
 const PAGE_IMAGE_ACTIONS = ["izinkan", "sensor", "blokir"] as const;
 
-/** JSON Schema of the answer (generationConfig.responseJsonSchema) for one kind of input. */
-function responseSchema(kind: InputKind) {
-  const properties: Record<string, unknown> = {
-    kategori: { type: "string", enum: [...CATEGORIES] },
-  };
-  const required = ["kategori"];
-  if (kind === "page_image") {
-    properties.tindakan = { type: "string", enum: [...PAGE_IMAGE_ACTIONS] };
-    required.push("tindakan");
-  }
-  properties.laporkan = { type: "boolean" };
-  required.push("laporkan");
-  return { type: "object", properties, required };
-}
-
 /**
- * Google's own filters are switched off: judging harmful content is the whole point here. Some
- * child-safety filters can't be switched off; when they refuse, see [blockedClassification].
+ * The answer format. JSON mode needs the word "json" and an example in the prompt; the fields are
+ * checked by [decide], since DeepSeek can't enforce a schema.
  */
-const SAFETY_SETTINGS = [
-  "HARM_CATEGORY_HARASSMENT",
-  "HARM_CATEGORY_HATE_SPEECH",
-  "HARM_CATEGORY_SEXUALLY_EXPLICIT",
-  "HARM_CATEGORY_DANGEROUS_CONTENT",
-].map((category) => ({ category, threshold: "OFF" }));
-
-/** Reasons Google gives when it refuses to read the input or to answer because of the content. */
-const HARMFUL_BLOCK_REASONS = new Set([
-  "SAFETY",
-  "PROHIBITED_CONTENT",
-  "IMAGE_SAFETY",
-  "IMAGE_PROHIBITED_CONTENT",
-]);
+function answerFormat(kind: InputKind): string {
+  const fields = [
+    `- kategori: one of ${CATEGORIES.map((c) => `"${c}"`).join(", ")}`,
+    ...(kind === "page_image" ? [`- tindakan: one of ${PAGE_IMAGE_ACTIONS.map((a) => `"${a}"`).join(", ")}`] : []),
+    "- laporkan: true or false",
+  ];
+  const example = kind === "page_image"
+    ? '{"kategori": "pornografi", "tindakan": "sensor", "laporkan": false}'
+    : '{"kategori": "judi", "laporkan": true}';
+  return [
+    "Answer with only one json object, no other text, with these fields:",
+    ...fields,
+    `Example json answer: ${example}`,
+  ].join("\n");
+}
 
 const IMAGE_MIME_TYPES: Record<ImageFormat, string> = { png: "image/png", jpeg: "image/jpeg" };
 
-export type GeminiErrorKind =
+/** Text in an HTTP 400 when DeepSeek's own content review rejects the input. */
+const CONTENT_RISK = "Content Exists Risk";
+
+export type DeepSeekErrorKind =
   | "timeout"
   | "network"
   | "rate_limited"
   | "overloaded"
   | "bad_request"
   | "auth"
+  | "billing"
   | "config"
   | "server"
+  | "refused"
+  | "empty_answer"
   | "bad_response";
 
-export class GeminiError extends Error {
-  readonly kind: GeminiErrorKind;
+export class DeepSeekError extends Error {
+  readonly kind: DeepSeekErrorKind;
   readonly status: number | undefined;
 
-  constructor(kind: GeminiErrorKind, message: string, status?: number) {
+  constructor(kind: DeepSeekErrorKind, message: string, status?: number) {
     super(message);
-    this.name = "GeminiError";
+    this.name = "DeepSeekError";
     this.kind = kind;
     this.status = status;
   }
 }
 
-export interface GeminiConfig {
+export interface DeepSeekConfig {
   apiKey: string;
-  /** Model id such as `gemini-3.5-flash-lite`; [DEFAULT_GEMINI_MODEL] when empty. */
+  /** Model id such as `deepseek-flash`; [DEFAULT_DEEPSEEK_MODEL] when empty. */
   model?: string;
 }
 
 /** Classifies already-normalized page text. */
-export async function classifyTextWithGemini(
-  config: GeminiConfig,
+export async function classifyTextWithDeepSeek(
+  config: DeepSeekConfig,
   text: string,
   url?: string,
 ): Promise<Classification> {
   const data: Record<string, string> = { content: text };
   if (url) data.url = url;
-  return generate(config, "text", [{ text: JSON.stringify(data) }]);
+  return generate(config, "text", JSON.stringify(data));
 }
 
 /**
  * Classifies one PNG or JPEG image given as plain base64 (no `data:` prefix): an image on a
  * browser page ([context] "page") or a screenshot of another app ("screen").
  */
-export async function classifyImageWithGemini(
-  config: GeminiConfig,
+export async function classifyImageWithDeepSeek(
+  config: DeepSeekConfig,
   imageBase64: string,
   format: ImageFormat,
   url?: string,
@@ -256,17 +253,17 @@ export async function classifyImageWithGemini(
   const data: Record<string, string> = {};
   if (url) data.url = url;
   return generate(config, context === "screen" ? "screen" : "page_image", [
-    { text: JSON.stringify(data) },
-    { inlineData: { mimeType: IMAGE_MIME_TYPES[format], data: imageBase64 } },
+    { type: "text", text: JSON.stringify(data) },
+    { type: "image_url", image_url: { url: `data:${IMAGE_MIME_TYPES[format]};base64,${imageBase64}` } },
   ]);
 }
 
 /** Judges a website by its normalized domain name alone, before its page is read. */
-export async function classifyDomainWithGemini(config: GeminiConfig, domain: string): Promise<Classification> {
-  return generate(config, "domain", [{ text: JSON.stringify({ domain }) }]);
+export async function classifyDomainWithDeepSeek(config: DeepSeekConfig, domain: string): Promise<Classification> {
+  return generate(config, "domain", JSON.stringify({ domain }));
 }
 
-/** The system instruction for one kind of input. Exported for tests. */
+/** The system message for one kind of input. Exported for tests. */
 export function systemPrompt(kind: InputKind): string {
   const criteria = kind === "page_image" ? IMAGE_CRITERIA : kind === "screen" ? SCREEN_CRITERIA : CRITERIA;
   const task = { text: TEXT_TASK, domain: DOMAIN_TASK, page_image: PAGE_IMAGE_TASK, screen: SCREEN_TASK }[kind];
@@ -279,54 +276,70 @@ export function systemPrompt(kind: InputKind): string {
     kind === "page_image" ? PAGE_IMAGE_RULES : BLOCK_RULES,
     REPORT_RULES,
     SECURITY_RULES,
+    answerFormat(kind),
   ].join("\n\n");
 }
 
-/** The generateContent request body. Exported for tests. */
-export function requestBody(kind: InputKind, parts: unknown[]): unknown {
+/** The chat completions request body. Exported for tests. */
+export function requestBody(kind: InputKind, userContent: unknown, model: string): unknown {
   return {
-    systemInstruction: { parts: [{ text: systemPrompt(kind) }] },
-    contents: [{ role: "user", parts }],
-    safetySettings: SAFETY_SETTINGS,
-    generationConfig: {
-      responseMimeType: "application/json",
-      responseJsonSchema: responseSchema(kind),
-      maxOutputTokens: MAX_OUTPUT_TOKENS,
-    },
+    model,
+    messages: [
+      { role: "system", content: systemPrompt(kind) },
+      { role: "user", content: userContent },
+    ],
+    response_format: { type: "json_object" },
+    // Thinking is on by default; a one-word answer doesn't need it, and it would cost seconds.
+    thinking: { type: "disabled" },
+    temperature: 0,
+    max_tokens: MAX_OUTPUT_TOKENS,
+    stream: false,
   };
 }
 
-async function generate(config: GeminiConfig, kind: InputKind, parts: unknown[]): Promise<Classification> {
-  const model = config.model?.trim() || DEFAULT_GEMINI_MODEL;
-  const endpoint = `${API_BASE}/${encodeURIComponent(model)}:generateContent`;
-  return parseGeminiResponse(await post(config.apiKey, endpoint, requestBody(kind, parts)), kind);
-}
-
-async function post(apiKey: string, endpoint: string, payload: unknown): Promise<unknown> {
-  const headers = {
-    "x-goog-api-key": apiKey,
-    "Content-Type": "application/json",
-    "Accept": "application/json",
-  };
-  const body = JSON.stringify(payload);
+async function generate(config: DeepSeekConfig, kind: InputKind, userContent: unknown): Promise<Classification> {
+  const model = config.model?.trim() || DEFAULT_DEEPSEEK_MODEL;
+  const body = JSON.stringify(requestBody(kind, userContent, model));
   const deadline = Date.now() + TIMEOUT_MS;
   const signal = AbortSignal.timeout(TIMEOUT_MS);
 
   for (let attempt = 1; ; attempt++) {
+    try {
+      return parseDeepSeekResponse(await post(config.apiKey, body, signal, deadline), kind);
+    } catch (err) {
+      if (!(err instanceof DeepSeekError)) throw err;
+      // DeepSeek's own content review rejected the input: negative by its judgment.
+      if (err.kind === "refused") return blockedClassification();
+      // JSON mode can come back blank; the docs say to send the request again.
+      if (err.kind === "empty_answer" && attempt < MAX_ATTEMPTS && Date.now() < deadline) continue;
+      throw err;
+    }
+  }
+}
+
+async function post(apiKey: string, body: string, signal: AbortSignal, deadline: number): Promise<unknown> {
+  const headers = {
+    "Authorization": `Bearer ${apiKey}`,
+    "Content-Type": "application/json",
+    "Accept": "application/json",
+  };
+
+  for (let attempt = 1; ; attempt++) {
     let response: Response;
     try {
-      response = await fetch(endpoint, { method: "POST", headers, body, signal });
+      response = await fetch(ENDPOINT, { method: "POST", headers, body, signal });
     } catch (err) {
-      if (signal.aborted) throw new GeminiError("timeout", "Gemini request timed out");
-      throw new GeminiError("network", `Gemini request failed: ${describe(err)}`);
+      if (signal.aborted) throw new DeepSeekError("timeout", "DeepSeek request timed out");
+      throw new DeepSeekError("network", `DeepSeek request failed: ${describe(err)}`);
     }
 
     if (response.ok) {
+      // Under load DeepSeek sends blank keep-alive lines before the JSON; JSON.parse skips them.
       try {
         return await response.json();
       } catch (err) {
-        if (signal.aborted) throw new GeminiError("timeout", "Gemini response timed out");
-        throw new GeminiError("bad_response", `Gemini returned invalid JSON: ${describe(err)}`, response.status);
+        if (signal.aborted) throw new DeepSeekError("timeout", "DeepSeek response timed out");
+        throw new DeepSeekError("bad_response", `DeepSeek returned invalid JSON: ${describe(err)}`, response.status);
       }
     }
 
@@ -349,51 +362,54 @@ function backoffMs(attempt: number, retryAfter: string | null): number {
   return Math.min(exponential + Math.random() * BASE_BACKOFF_MS, MAX_BACKOFF_MS);
 }
 
-/** Maps an HTTP error of the Gemini API. Exported for tests. */
-export function errorForStatus(status: number, detail: string): GeminiError {
-  const message = `Gemini HTTP ${status}${detail ? `: ${detail}` : ""}`;
-  if (status === 429) return new GeminiError("rate_limited", message, status);
-  if (status === 503) return new GeminiError("overloaded", message, status);
-  // An invalid key is a 400 with reason API_KEY_INVALID, not a 401.
-  if (status === 401 || status === 403 || detail.includes("API_KEY_INVALID")) {
-    return new GeminiError("auth", message, status);
+/** Maps an HTTP error of the DeepSeek API (https://api-docs.deepseek.com/quick_start/error_codes). Exported for tests. */
+export function errorForStatus(status: number, detail: string): DeepSeekError {
+  const message = `DeepSeek HTTP ${status}${detail ? `: ${detail}` : ""}`;
+  if (status === 400 && detail.includes(CONTENT_RISK)) return new DeepSeekError("refused", message, status);
+  if (status === 429) return new DeepSeekError("rate_limited", message, status);
+  if (status === 503) return new DeepSeekError("overloaded", message, status);
+  if (status === 401 || status === 403) return new DeepSeekError("auth", message, status);
+  // Insufficient balance: the account needs a top-up.
+  if (status === 402) return new DeepSeekError("billing", message, status);
+  // Unknown model id (a typo in DEEPSEEK_MODEL).
+  if (status === 404 || /model/i.test(detail) && (status === 400 || status === 422)) {
+    return new DeepSeekError("config", message, status);
   }
-  // Unknown model id (a typo in GEMINI_MODEL) or the API not available for the project.
-  if (status === 404 || detail.includes("FAILED_PRECONDITION")) return new GeminiError("config", message, status);
-  if (status === 400 || status === 413) return new GeminiError("bad_request", message, status);
-  return new GeminiError("server", message, status);
+  if (status === 400 || status === 413 || status === 422) return new DeepSeekError("bad_request", message, status);
+  return new DeepSeekError("server", message, status);
 }
 
 /**
- * Turns a generateContent response into a [Classification].
+ * Turns a chat completions response into a [Classification].
  *
- * - The answer is the JSON text of the first candidate (thought parts skipped), turned into an
- *   action by [decide].
- * - When Google refuses the input or the answer because of the content itself, the content is
- *   negative by Google's own judgment: see [blockedClassification].
+ * - The answer is the JSON content of the first choice (`reasoning_content` is ignored), turned
+ *   into an action by [decide].
+ * - When DeepSeek's content moderation withholds the answer (`finish_reason` content_filter, or a
+ *   `refusal`), the content is negative by its own judgment: see [blockedClassification].
  */
-export function parseGeminiResponse(json: unknown, kind: InputKind): Classification {
-  if (!isRecord(json)) throw new GeminiError("bad_response", "Gemini response is not an object");
+export function parseDeepSeekResponse(json: unknown, kind: InputKind): Classification {
+  if (!isRecord(json)) throw new DeepSeekError("bad_response", "DeepSeek response is not an object");
 
-  const feedback = isRecord(json.promptFeedback) ? json.promptFeedback : undefined;
-  const blockReason = feedback?.blockReason;
-  if (typeof blockReason === "string" && blockReason !== "BLOCK_REASON_UNSPECIFIED") {
-    if (HARMFUL_BLOCK_REASONS.has(blockReason)) return blockedClassification(feedback?.safetyRatings);
-    throw new GeminiError("bad_response", `Gemini blocked the prompt: ${blockReason}`);
+  const choice = Array.isArray(json.choices) ? json.choices[0] : undefined;
+  if (!isRecord(choice)) throw new DeepSeekError("bad_response", "DeepSeek response has no choices");
+  const finishReason = typeof choice.finish_reason === "string" ? choice.finish_reason : "";
+  const message = isRecord(choice.message) ? choice.message : {};
+
+  const refusal = typeof message.refusal === "string" ? message.refusal.trim() : "";
+  if (finishReason === "content_filter" || refusal) return blockedClassification();
+  if (finishReason === "insufficient_system_resource") {
+    throw new DeepSeekError("overloaded", "DeepSeek had no capacity for the answer");
   }
 
-  const candidate = Array.isArray(json.candidates) ? json.candidates[0] : undefined;
-  if (!isRecord(candidate)) throw new GeminiError("bad_response", "Gemini response has no candidates");
-  const finishReason = typeof candidate.finishReason === "string" ? candidate.finishReason : "";
-  if (HARMFUL_BLOCK_REASONS.has(finishReason)) return blockedClassification(candidate.safetyRatings);
-
-  const text = candidateText(candidate);
-  if (!text) throw new GeminiError("bad_response", `Gemini returned no text (finishReason ${finishReason || "none"})`);
+  const text = typeof message.content === "string" ? message.content.trim() : "";
+  if (!text) {
+    throw new DeepSeekError("empty_answer", `DeepSeek returned no text (finish_reason ${finishReason || "none"})`);
+  }
   let answer: unknown;
   try {
     answer = JSON.parse(stripCodeFence(text));
   } catch {
-    throw new GeminiError("bad_response", `Gemini answer is not JSON (finishReason ${finishReason || "none"})`);
+    throw new DeepSeekError("bad_response", `DeepSeek answer is not JSON (finish_reason ${finishReason || "none"})`);
   }
   return decide(answer, kind);
 }
@@ -410,7 +426,7 @@ export function parseGeminiResponse(json: unknown, kind: InputKind): Classificat
 export function decide(answer: unknown, kind: InputKind): Classification {
   const record = isRecord(answer) ? answer : {};
   const kategori = typeof record.kategori === "string" ? record.kategori.trim().toLowerCase() : undefined;
-  if (!isCategory(kategori)) throw new GeminiError("bad_response", "Gemini answer has no known kategori");
+  if (!isCategory(kategori)) throw new DeepSeekError("bad_response", "DeepSeek answer has no known kategori");
   if (kategori === "aman") return classification("aman", "allow", false);
 
   const tindakan = typeof record.tindakan === "string" ? record.tindakan.trim().toLowerCase() : "";
@@ -426,45 +442,15 @@ function classification(category: Category, action: Action, notifyParent: boolea
 }
 
 /**
- * Google refused to read or answer about the content. With Surfia's filters off that only happens
- * for content its always-on protections deem clearly harmful, which is mostly sexual, so the
- * verdict is negative. The category follows Google's safety ratings when they point to dangerous
- * content (kekerasan); otherwise pornografi, the same default the app uses for a blacklisted site
- * without a category. It is blocked and reported. Exported for tests.
+ * DeepSeek refused to read or answer about the content. Its review gives no reason, and what it
+ * refuses here is mostly sexual, so the verdict is pornografi (the same default the app uses for a
+ * blacklisted site without a category). It is blocked and reported. Exported for tests.
  */
-export function blockedClassification(safetyRatings: unknown): Classification {
-  const flagged = flaggedCategories(safetyRatings);
-  const category: Category =
-    flagged.has("HARM_CATEGORY_DANGEROUS_CONTENT") && !flagged.has("HARM_CATEGORY_SEXUALLY_EXPLICIT")
-      ? "kekerasan"
-      : "pornografi";
-  return classification(category, "block", true);
+export function blockedClassification(): Classification {
+  return classification("pornografi", "block", true);
 }
 
-/** Harm categories rated MEDIUM or HIGH, or marked blocked. */
-function flaggedCategories(safetyRatings: unknown): Set<string> {
-  const flagged = new Set<string>();
-  if (!Array.isArray(safetyRatings)) return flagged;
-  for (const rating of safetyRatings) {
-    if (!isRecord(rating) || typeof rating.category !== "string") continue;
-    if (rating.blocked === true || rating.probability === "MEDIUM" || rating.probability === "HIGH") {
-      flagged.add(rating.category);
-    }
-  }
-  return flagged;
-}
-
-function candidateText(candidate: Record<string, unknown>): string {
-  const content = isRecord(candidate.content) ? candidate.content : undefined;
-  if (!content || !Array.isArray(content.parts)) return "";
-  return content.parts
-    .filter((part): part is Record<string, unknown> => isRecord(part) && part.thought !== true)
-    .map((part) => (typeof part.text === "string" ? part.text : ""))
-    .join("")
-    .trim();
-}
-
-/** JSON mode shouldn't wrap the answer in a Markdown fence, but older models sometimes did. */
+/** JSON mode shouldn't wrap the answer in a Markdown fence, but a model sometimes does. */
 function stripCodeFence(text: string): string {
   const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(text);
   return fenced?.[1] ?? text;

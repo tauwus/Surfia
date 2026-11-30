@@ -6,7 +6,7 @@ import com.ayomancing.surfia.data.model.ContentCategory
 enum class VerdictSource {
     /** A parent whitelist/blacklist rule for the domain. */
     Rule,
-    /** The Gemini LLM (Google AI Studio), through the Surfia Worker's /v1/classify endpoints. */
+    /** The LLM (DeepSeek), through the Surfia Worker's /v1/classify endpoints. */
     Llm,
     /** The offline keyword fallback (no network or LLM error). */
     Keyword,
@@ -27,7 +27,7 @@ enum class VerdictSource {
  * - [censor]: cover only this image (images in Surfia's browser); the page stays open.
  * - [notifyParent]: file an incident and push it to the parent.
  *
- * With the LLM all three are its own decision (worker/src/gemini.ts); there is no threshold. A
+ * With the LLM all three are its own decision (worker/src/deepseek.ts); there is no threshold. A
  * rule or the keyword fallback blocks by rule or threshold and always notifies when it blocks.
  */
 data class Verdict(

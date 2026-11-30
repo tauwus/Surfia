@@ -80,7 +80,7 @@ export function parseImageRequest(data: unknown): ImageRequest {
   if (input.imageBase64.length > MAX_IMAGE_BASE64_CHARS + 64) {
     throw tooLarge();
   }
-  // Gemini wants plain base64 without a data: prefix or line breaks.
+  // The image goes into a data: URL, so it must be plain base64 without a prefix or line breaks.
   const imageBase64 = input.imageBase64.replace(DATA_URI_PREFIX, "").replace(/\s+/g, "");
   if (imageBase64.length === 0) {
     throw new ApiError("invalid-argument", "`imageBase64` is empty.");
@@ -89,7 +89,7 @@ export function parseImageRequest(data: unknown): ImageRequest {
     throw tooLarge();
   }
   // Only the length and the head are checked: scanning megabytes with a regex costs CPU time the
-  // free plan doesn't have. Gemini rejects malformed data anyway.
+  // free plan doesn't have. DeepSeek rejects malformed data anyway.
   if (imageBase64.length % 4 !== 0 || !BASE64_PATTERN.test(imageBase64.slice(0, 1024))) {
     throw new ApiError("invalid-argument", "`imageBase64` is not valid base64.");
   }
@@ -120,7 +120,7 @@ function parseUrl(value: unknown): string | undefined {
   return url.length > 0 ? url : undefined;
 }
 
-/** Checks the file signature so a wrong `format` fails here instead of at Gemini. */
+/** Checks the file signature so a wrong `format` fails here instead of at DeepSeek. */
 function hasMagicBytes(base64: string, format: ImageFormat): boolean {
   let head: number[];
   try {

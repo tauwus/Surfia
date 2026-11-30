@@ -14,10 +14,10 @@ export interface Env {
   /** JSON of a Firebase service-account key. */
   GOOGLE_SERVICE_ACCOUNT?: string;
   /**
-   * Optional: Gemini API key from Google AI Studio. Without it /v1/classify/* answers 503 and the
-   * app falls back to keywords.
+   * Optional: DeepSeek API key (platform.deepseek.com). Without it /v1/classify/* answers 503 and
+   * the app falls back to keywords.
    */
-  GEMINI_API_KEY?: string;
-  /** Optional: Gemini model id (wrangler.toml var); gemini.ts has the default. */
-  GEMINI_MODEL?: string;
+  DEEPSEEK_API_KEY?: string;
+  /** Optional: DeepSeek model id (wrangler.toml var); deepseek.ts has the default. */
+  DEEPSEEK_MODEL?: string;
 }

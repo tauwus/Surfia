@@ -14,7 +14,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Fungsi 1's decision engine: domain rules → cache → Gemini LLM ([remote]) → keyword fallback.
+ * Fungsi 1's decision engine: domain rules → cache → DeepSeek LLM ([remote]) → keyword fallback.
  * [classifyDomain] judges a site by its name before its page is read.
  *
  * - [remote] null means the Worker is not configured: text is judged by [KeywordClassifier],
