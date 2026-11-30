@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="izin_blokir_title">Izin &amp; Blokir</string>
+    <!-- Label next to the back arrow: the screen the arrow returns to -->
+    <string name="izin_blokir_back_label">Profil</string>
+    <string name="izin_blokir_back_cd">Kembali</string>
+
+    <string name="izin_blokir_scope_label">Atur akses untuk</string>
+    <string name="izin_blokir_scope_cd">Pilih anak</string>
+
+    <string name="izin_blokir_search_hint">Cari nama atau alamat website</string>
+
+    <!-- %1$d = number of websites -->
+    <string name="izin_blokir_tab_all">Semua (%1$d)</string>
+    <string name="izin_blokir_tab_allowed">Diizinkan (%1$d)</string>
+    <string name="izin_blokir_tab_blocked">Diblokir (%1$d)</string>
+
+    <!-- %1$s = website category, e.g. "Edukasi" -->
+    <string name="izin_blokir_status_allowed">Diizinkan · %1$s</string>
+    <string name="izin_blokir_status_blocked">Diblokir · %1$s</string>
+
+    <string name="izin_blokir_action_block">Blokir</string>
+    <string name="izin_blokir_action_allow">Izinkan</string>
+    <!-- For TalkBack; %1$s = website domain -->
+    <string name="izin_blokir_action_block_cd">Blokir %1$s</string>
+    <string name="izin_blokir_action_allow_cd">Izinkan %1$s</string>
+    <string name="izin_blokir_empty">Tidak ada website yang cocok.</string>
+
+    <!-- Quoted to keep Figma's two spaces after "+" -->
+    <string name="izin_blokir_add">"+  Tambah website"</string>
+    <!-- %1$s = who the rules apply to, e.g. "Budi dan Sari" -->
+    <string name="izin_blokir_applies_to">Aturan di atas berlaku untuk %1$s.</string>
+</resources>

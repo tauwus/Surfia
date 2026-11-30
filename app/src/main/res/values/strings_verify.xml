@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="verify_title">Verifikasi Email</string>
+    <string name="verify_subtitle">Kami mengirim link verifikasi ke</string>
+    <string name="verify_steps">Buka email tersebut (cek juga folder spam), lalu ketuk link verifikasinya. Aplikasi Surfia akan terbuka dan lanjut sendiri.</string>
+    <string name="verify_waiting">Menunggu verifikasi…</string>
+    <string name="verify_sending">Mengirim link…</string>
+    <string name="verify_resend_prompt">Tidak menerima email?</string>
+    <string name="verify_resend">Kirim ulang</string>
+    <!-- %1$s = remaining time, e.g. 0:42 -->
+    <string name="verify_resend_wait">Kirim ulang link dalam %1$s</string>
+    <string name="verify_change_account">Gunakan akun lain</string>
+    <string name="verify_link_done">Email berhasil diverifikasi.</string>
+    <string name="verify_link_failed">Link tidak bisa dibuka. Coba buka lagi dari email, atau kirim ulang link dari aplikasi.</string>
+</resources>

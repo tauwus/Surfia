@@ -1,0 +1,109 @@
+rules_version = '2';
+
+// Surfia: every document lives under the parent's uid (see docs/ARCHITECTURE.md).
+// Only the signed-in owner can read or write families/{uid} and its known subcollections.
+// Everything else is denied. The Cloudflare Worker uses a service account and bypasses these rules.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function data() {
+      return request.resource.data;
+    }
+
+    function isCategory(value) {
+      return value in ['aman', 'pornografi', 'judi', 'kekerasan'];
+    }
+
+    function isOptionalString(value) {
+      return value == null || value is string;
+    }
+
+    match /families/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid);
+
+      match /children/{childId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && data().name is string
+          && data().gender in ['male', 'female']
+          && data().saviorActive is bool;
+      }
+
+      // Doc id = normalized domain (+ path), or "app:<package>" for a blocked app (kind 'app').
+      match /rules/{domain} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && data().domain is string
+          && data().blocked is bool
+          && data().source in ['parent', 'auto']
+          && (data().get('category', null) == null || isCategory(data().category))
+          && data().get('kind', 'site') in ['site', 'app']
+          && isOptionalString(data().get('appName', null))
+          && isOptionalString(data().get('childId', null));
+      }
+
+      match /incidents/{incidentId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && data().decision in ['pending', 'blocked', 'allowed']
+          && isCategory(data().category)
+          && data().kind in ['text', 'image', 'video']
+          && data().confidence is number
+          && data().confidence >= 0 && data().confidence <= 1
+          && data().childId is string
+          && data().domain is string
+          && !('notifiedAt' in data());
+        // The parent's decision, or the screenshot path. notifiedAt is the Worker's.
+        allow update: if isOwner(uid)
+          && data().decision in ['pending', 'blocked', 'allowed']
+          && isCategory(data().category)
+          && data().get('notifiedAt', null) == resource.data.get('notifiedAt', null);
+      }
+
+      // Evidence screenshot of an incident: one small JPEG (Firestore Blob) per incident id.
+      match /incidentScreenshots/{incidentId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && data().jpeg is bytes
+          && data().jpeg.size() <= 700 * 1024;
+      }
+
+      match /visits/{visitId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && data().childId is string
+          && data().domain is string
+          && isCategory(data().category)
+          && data().blocked is bool
+          && isOptionalString(data().get('sourceApp', null));
+        allow update: if isOwner(uid) && isCategory(data().category);
+      }
+
+      // Time in one app per child and day; doc id = <childId>_<yyyy-mm-dd>_<package>.
+      // The child's phone adds to it with increments, so create and update are the same write.
+      match /appUsage/{usageId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && data().childId is string
+          && data().packageName is string
+          && data().appName is string
+          && data().day is string
+          && data().seconds is number && data().seconds >= 0
+          && data().opens is number && data().opens >= 0;
+      }
+
+      // Doc id = FCM token.
+      match /devices/{token} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && data().role in ['parent', 'child']
+          && isOptionalString(data().get('childId', null));
+      }
+    }
+  }
+}

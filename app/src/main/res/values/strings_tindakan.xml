@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tindakan_title">Lakukan Tindakan!</string>
+    <!-- %1$s = child name, %2$s = website address -->
+    <string name="tindakan_message">Oh tidak! %1$s mengakses %2$s harus mengizinkan akses?</string>
+    <string name="tindakan_block">Blokir halaman ini</string>
+    <string name="tindakan_allow">Izinkan halaman ini</string>
+    <string name="tindakan_scope_page">Keputusan ini hanya berlaku untuk halaman ini. Halaman lain di situs yang sama tetap diperiksa Surfia.</string>
+    <!-- Content in an app: no rule is written; the app keeps being checked. -->
+    <string name="tindakan_block_site">Blokir situs ini</string>
+    <string name="tindakan_allow_site">Izinkan situs ini</string>
+    <string name="tindakan_scope_site">Situs ini terdeteksi dari namanya, jadi keputusan ini berlaku untuk seluruh situs.</string>
+    <string name="tindakan_block_app">Tetap blokir</string>
+    <string name="tindakan_allow_app">Izinkan kali ini</string>
+    <string name="tindakan_scope_app">Konten lain di aplikasi ini tetap diperiksa Surfia.</string>
+    <!-- %1$s = app name -->
+    <string name="tindakan_block_whole_app">Blokir aplikasi %1$s</string>
+    <string name="tindakan_scope_app_block">Konten lain di aplikasi ini tetap diperiksa Surfia. Blokir aplikasi menutup aplikasi ini di HP semua anak.</string>
+    <!-- %1$s = category label -->
+    <string name="tindakan_category">Kategori: %1$s</string>
+    <string name="tindakan_evidence">Bukti layar dari perangkat anak</string>
+    <string name="tindakan_evidence_cd">Tangkapan layar saat konten diblokir</string>
+    <string name="tindakan_blocked_list">Daftar website yang diblokir</string>
+</resources>

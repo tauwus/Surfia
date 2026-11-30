@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="perizinan_title">Perizinan</string>
+    <string name="perizinan_subtitle">Aktifkan izin berikut untuk melanjutkan</string>
+    <string name="perizinan_accessibility">Aksesibilitas</string>
+    <string name="perizinan_notification">Notifikasi</string>
+    <string name="perizinan_device_admin">Perangkat Admin</string>
+    <string name="perizinan_continue">Lanjutkan</string>
+    <string name="perizinan_device_admin_description">Mencegah Surfia dihapus tanpa sepengetahuan orang tua.</string>
+    <string name="perizinan_device_admin_explanation">Dengan mengaktifkan admin perangkat, Surfia tidak bisa dihapus sebelum admin ini dimatikan lagi di Pengaturan. Surfia tidak mengubah atau menghapus data apa pun di perangkat.</string>
+    <string name="perizinan_a11y_title">Izin Aksesibilitas</string>
+    <string name="perizinan_a11y_lead">Agar Surfia bisa melindungi anak dari konten negatif, layanan aksesibilitas perlu diaktifkan di perangkat anak. Ini yang dilakukan Surfia.</string>
+
+    <!-- Section: what Surfia reads/checks. -->
+    <string name="perizinan_a11y_do_title">Yang Surfia periksa</string>
+    <string name="perizinan_a11y_do_browser">Alamat dan teks halaman web di aplikasi browser.</string>
+    <string name="perizinan_a11y_do_app">Tangkapan layar aplikasi lain yang dibuka anak, seperti media sosial, untuk memeriksa gambar dan videonya.</string>
+    <string name="perizinan_a11y_do_usage">Aplikasi yang dibuka anak dan berapa lama dipakai.</string>
+
+    <!-- Section: why. -->
+    <string name="perizinan_a11y_why_title">Untuk apa</string>
+    <string name="perizinan_a11y_why_check">Memeriksa apakah ada pornografi, perjudian, atau kekerasan.</string>
+    <string name="perizinan_a11y_why_block">Memblokir konten negatif dan memberi tahu orang tua beserta buktinya.</string>
+    <string name="perizinan_a11y_why_apps">Menampilkan laporan pemakaian aplikasi ke orang tua, dan menutup aplikasi yang diblokir orang tua.</string>
+
+    <!-- Section: what Surfia does NOT do (privacy). -->
+    <string name="perizinan_a11y_not_title">Yang tidak Surfia lakukan</string>
+    <string name="perizinan_a11y_not_input">Tidak membaca kata sandi atau teks yang diketik.</string>
+    <string name="perizinan_a11y_not_audio">Tidak merekam suara, dan tidak menyembunyikan diri.</string>
+
+    <!-- Footer control note. -->
+    <string name="perizinan_a11y_control">Hanya aktif saat Savior menyala, dan bisa dimatikan kapan saja lewat Pengaturan. Perangkat menampilkan notifikasi selama Surfia aktif.</string>
+
+    <!-- How-to steps, shown after the user chooses to continue. -->
+    <string name="perizinan_a11y_steps_title">Cara mengaktifkan</string>
+    <string name="perizinan_a11y_step1">Cari Surfia di bagian \"Aplikasi yang didownload\" (di Android lama: \"Layanan yang didownload\").</string>
+    <string name="perizinan_a11y_step2">Ketuk Surfia, lalu nyalakan \"Gunakan Surfia\".</string>
+    <string name="perizinan_a11y_step3">Ketuk Izinkan, lalu kembali ke Surfia.</string>
+    <string name="perizinan_a11y_open">Buka Pengaturan</string>
+    <string name="perizinan_a11y_unavailable">Layanan aksesibilitas Surfia belum tersedia di versi aplikasi ini, jadi Surfia belum muncul di Pengaturan Aksesibilitas. Izin ini bisa dilewati untuk sekarang.</string>
+    <string name="perizinan_settings_missing">Halaman pengaturan ini tidak tersedia di perangkat Anda.</string>
+</resources>
