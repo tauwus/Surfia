@@ -26,7 +26,7 @@ class RemoteResultParsingTest {
 
     @Test
     fun parsesTheLlmDecision() {
-        // The exact shape worker/test/gemini.test.ts expects the Worker to send.
+        // The exact shape worker/test/deepseek.test.ts expects the Worker to send.
         val result = parseRemoteResult(
             mapOf(
                 "category" to "judi",

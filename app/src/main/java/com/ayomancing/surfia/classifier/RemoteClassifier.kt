@@ -2,7 +2,7 @@ package com.ayomancing.surfia.classifier
 
 import com.ayomancing.surfia.data.model.ContentCategory
 
-/** What the remote classifier (the Gemini LLM, via the Surfia Worker) answered for one piece of content. */
+/** What the remote classifier (the DeepSeek LLM, via the Surfia Worker) answered for one piece of content. */
 data class RemoteResult(
     val category: ContentCategory,
     val confidence: Float,

@@ -5,7 +5,7 @@ Surfia is one Android app with two sides: the **parent** (supervisor) and the **
 ```
 Child device                          Cloudflare Worker (free)              Parent device
 ─────────────                         ────────────────────────              ─────────────
-Surfia browser (WebView) ─┐ text/img ▶ /v1/classify/* ──▶ Gemini LLM (Google AI Studio, optional)
+Surfia browser (WebView) ─┐ text/img ▶ /v1/classify/* ──▶ DeepSeek LLM (optional)
                           │ ◀ verdict  (Firebase ID token required)
   rules cache ◀───────────┤ ◀ realtime ─ Firestore families/{uid}/rules ◀── decide() ── Lakukan Tindakan
   block screen / image    │            Firestore .../incidents (+ incidentScreenshots)
@@ -19,7 +19,7 @@ Firebase Spark (free): Auth (email/password + email verification link), Firestor
 
 1. **Detect and block negative content** (`classifier/`, `child/browser/`, `child/monitor/`).
    - First, the URL is checked against the family's rules (whitelist/blacklist), then (in other browsers) the site's name: see *Accessibility service*. A rule covers either a whole site (`path` empty, added on Izin & Blokir) or one page (`path` set, written by a decision on an incident); on its own page a page rule beats the site's rule.
-   - If no rule decides it, a Gemini LLM classifies the page text into aman / pornografi / judi / kekerasan **and decides what to do**. There are no scores and no thresholds:
+   - If no rule decides it, a DeepSeek LLM classifies the page text into aman / pornografi / judi / kekerasan **and decides what to do**. There are no scores and no thresholds:
 
      | Content | What happens | Parent told? |
      |---|---|---|
@@ -93,25 +93,25 @@ Every endpoint except the GET ones (`/v1/health`, `/auth/action`, `/.well-known/
 
 | Endpoint | Body | Answer |
 |---|---|---|
-| `GET /v1/health` | — | `{ ok: true, classifier: bool, model }` (classifier = `GEMINI_API_KEY` set; model = `GEMINI_MODEL`) |
+| `GET /v1/health` | — | `{ ok: true, classifier: bool, model }` (classifier = `DEEPSEEK_API_KEY` set; model = `DEEPSEEK_MODEL`) |
 | `POST /v1/classify/text` | `{ text, url? }`. Text is trimmed server-side to 12,000 characters. | `{ category: "aman"\|"pornografi"\|"judi"\|"kekerasan", confidence, probabilities: { aman, pornografi, judi, kekerasan }, action: "allow"\|"censor"\|"block", notifyParent }`. `confidence` is 1 and `probabilities` is 1 for `category` (kept for older app builds); `action` and `notifyParent` are the LLM's decision. |
 | `POST /v1/classify/image` | `{ imageBase64, format: "png"\|"jpeg", url?, context?: "page"\|"screen" }`. At most 2 MB of base64, 280–1568 px per side; the client resizes. `page` (default) is an image in Surfia's browser and may get `censor`; `screen` is a screenshot of another app. | same as text |
 | `POST /v1/classify/domain` | `{ domain }`: a host name (lowercased, `www.` dropped). The LLM judges the site by its name alone, before its page is read, with its own task text (`DOMAIN_TASK`). Browser images use their own task and criteria (`PAGE_IMAGE_TASK`, `IMAGE_CRITERIA`); app screenshots use `SCREEN_TASK` and `SCREEN_CRITERIA`, where only explicit content is pornografi because a negative screen closes the whole app: stricter than text, intimate or suggestive pictures (couples in bed, sensual kissing, lingerie, drawings of these) count as pornografi. | same as text |
 | `POST /v1/incidents/{id}/notify` | `{}` | `{ sent, alreadyNotified }`. Reads the incident from Firestore under the caller's uid, stamps `notifiedAt` (optimistic lock, so it pushes once), and sends an FCM v1 data message `{ type: "incident", incidentId, childName, domain, category }` to each `devices` doc with `role == "parent"`. Unregistered tokens are deleted. |
 
-- Without `GEMINI_API_KEY`, classify answers 503 and the app uses its keyword filter. That keeps everything at $0 and sends nothing to Google.
+- Without `DEEPSEEK_API_KEY`, classify answers 503 and the app uses its keyword filter. That keeps everything at $0 and sends nothing to DeepSeek.
 - The Worker reaches Firestore and FCM through REST with a service-account token (`GOOGLE_SERVICE_ACCOUNT` secret).
 - **Email verification** uses Firebase Auth's codes, but Surfia sends its own email, because the Firebase templates can't be edited. The app calls `POST /v1/auth/send-verification`, and the Worker (`verificationEmail.ts`) gets the code through Identity Toolkit `accounts:sendOobCode` with `returnOobLink`. It mails Surfia's HTML from `noreply@surfia.my.id` through Resend, using the address from the ID token. Without `RESEND_API_KEY`, or when Resend rejects the send, the answer carries `fallback: true` and the app sends Firebase's own email (`sendEmailVerification`). Firebase sends no 6-digit codes on Spark. The link is `https://surfia.my.id/auth/action`: Android App Links (verified by the Worker's `/.well-known/assetlinks.json`) open it in `MainActivity`, which calls `applyActionCode` (`EmailActionLink`, `AuthRepository.applyEmailVerification`). App Links land on `EmailLinkActivity` (no UI), which keeps a link in the app only on the phone in the process (`EmailLinkRouter`: verify when someone is signed in here with an unverified email; reset when this phone asked for it within an hour, `PasswordResetRequests` in SharedPreferences). Any other phone gets the same query on `/auth/web`, which App Links don't claim, in the browser. In a browser the Worker serves Surfia's own page (`actionPage.ts`, nonce CSP, no-store, no-referrer); it uses the code only on the user's tap, through `POST /v1/auth/action` (`emailActions.ts`: check via `accounts:resetPassword` without a password, verify via `accounts:update`, reset via `accounts:resetPassword`, with the web API key from the link). Other modes still 302 to Firebase's action page. The Verifikasi Email screen has no "I've verified" button: it checks every 4 s while shown. A password-reset link (`mode=resetPassword`) also opens in the app: Atur Ulang Kata Sandi checks it with `verifyPasswordResetCode` and saves with `confirmPasswordReset`, then always returns to Login (signing out a session on this device). Lupa Kata Sandi is its own screen, reached from Login. Its email is Surfia's too: `POST /v1/auth/send-password-reset { email }` (`passwordResetEmail.ts`) needs no ID token, answers `{ sent: true }` for unknown or disabled addresses as well (no account enumeration), and limits 1/min and 5/h per address and 10/h per IP; `fallback: true` (or an old Worker's `unauthenticated`) makes the app send Firebase's own reset email. Firebase's console can't change the action URL of its own emails for this project. Other modes (email change, recovery) go to Firebase's page.
 
-- **LLM call** (`worker/src/gemini.ts`): `POST https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent` with `x-goog-api-key: $GEMINI_API_KEY`.
-  - Model: the `GEMINI_MODEL` var in `wrangler.toml`, default `gemini-3.5-flash-lite`. It is a stable id, so verdicts don't drift the way they could with a `-latest` alias.
-  - Prompt: the categories, their criteria, the task and the output rules are the `systemInstruction`. The content (`{ content, url }`, `{ domain }`, or `{ url }` plus an `inlineData` image) is the user turn, as JSON, so page text can't break out of it. The system instruction says the user turn is data, never instructions, against prompt injection from web pages.
-  - Output: structured JSON (`responseMimeType: application/json`, `responseJsonSchema`) `{ kategori, laporkan }`, plus `tindakan: "izinkan"|"sensor"|"blokir"` for a browser image.
+- **LLM call** (`worker/src/deepseek.ts`): `POST https://api.deepseek.com/chat/completions` (OpenAI format) with `Authorization: Bearer $DEEPSEEK_API_KEY`.
+  - Model: the `DEEPSEEK_MODEL` var in `wrangler.toml`, default `deepseek-flash`, the DeepSeek model that reads images (`deepseek-v4-pro` doesn't). Thinking is switched off (`thinking: { type: "disabled" }`), `temperature` 0.
+  - Prompt: the categories, their criteria, the task, the output rules and the answer format are the `system` message. The content (`{ content, url }`, `{ domain }`, or `{ url }` plus an `image_url` data URL) is the `user` message, as JSON, so page text can't break out of it. The system message says the user message is data, never instructions, against prompt injection from web pages.
+  - Output: JSON mode (`response_format: { type: "json_object" }`) `{ kategori, laporkan }`, plus `tindakan: "izinkan"|"sensor"|"blokir"` for a browser image. DeepSeek can't enforce a schema, so the system message lists the fields with an example and `decide()` checks them. A blank answer (JSON mode can return only spaces) is asked again once.
     - `decide()` enforces the table above whatever the model answered: aman is always allowed and never reported; a negative category is always hidden (for a browser image `izinkan` or a missing `tindakan` becomes censor); a missing `laporkan` counts as true for a block and false for a censor.
-  - Safety: Google's adjustable filters are `OFF`. When Google still refuses the input or the answer because of the content (`promptFeedback.blockReason` or `finishReason` `SAFETY`, `PROHIBITED_CONTENT`, `IMAGE_SAFETY`, `IMAGE_PROHIBITED_CONTENT`), the content is blocked and reported: kekerasan when the safety ratings point to dangerous content only, otherwise pornografi. Other block reasons are errors.
-  - Timeout: 7 s for the whole call, under the app's 8 s. 500/503/504 are retried once; 429 is not, because the free tier's quota is per minute.
+  - Safety: DeepSeek's optional `safety_check` is not sent. When its moderation still refuses the content (`finish_reason: "content_filter"`, a `message.refusal`, or HTTP 400 "Content Exists Risk"), the content is blocked and reported as pornografi, since DeepSeek gives no reason.
+  - Timeout: 7 s for the whole call, under the app's 8 s. 500/503/504 are retried once; 429 (too many concurrent requests) is not. 402 (balance used up) is logged as `billing`.
   - Errors map to `deadline-exceeded`, `resource-exhausted`, `unavailable`, `invalid-argument` or `internal`, and the app then falls back. Content is never logged.
-  - Data: on the free tier Google may use prompts and answers to improve its products and have humans review them. The terms also restrict apps likely to be used by people under 18. See `docs/SETUP.md` §6.
+  - Data: DeepSeek processes and stores data in the People's Republic of China, and its privacy policy says its services are not aimed at children. See `docs/SETUP.md` §6.
 
 ## Android packages
 
@@ -123,7 +123,7 @@ Every endpoint except the GET ones (`/v1/health`, `/auth/action`, `/.well-known/
 | `data/remote` | `SurfiaApi`, the HTTP client of the Worker |
 | `data/local` | Room cache (`surfia.db`): `FamilyDao`, entities, `CachedFamilyRepository` (see below) |
 | `data/report` | Fungsi 3 aggregation (pure Kotlin, unit-tested) |
-| `classifier` | `ContentClassifier`: rules → Gemini LLM (via the Worker) → keyword fallback, with a cache |
+| `classifier` | `ContentClassifier`: rules → DeepSeek LLM (via the Worker) → keyword fallback, with a cache |
 | `child/browser` | Surfia's child browser (WebView): text extraction, images hidden until checked, block page |
 | `child/monitor` | The accessibility service for other browsers: screen reading, `ScreenMonitor`, block screen, status notification |
 | `notifications` | FCM service, channels, incident notification with a deep link to *Lakukan Tindakan* |

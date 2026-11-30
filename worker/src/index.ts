@@ -6,13 +6,13 @@ import { ACTION_PATH, ASSET_LINKS_PATH, assetLinks } from "./emailLinks";
 import { ApiError, errorResponse, json } from "./errors";
 import { requireCaller } from "./firebaseAuth";
 import {
-  classifyDomainWithGemini,
-  classifyImageWithGemini,
-  classifyTextWithGemini,
-  DEFAULT_GEMINI_MODEL,
-  type GeminiConfig,
-  GeminiError,
-} from "./gemini";
+  classifyDomainWithDeepSeek,
+  classifyImageWithDeepSeek,
+  classifyTextWithDeepSeek,
+  type DeepSeekConfig,
+  DeepSeekError,
+  DEFAULT_DEEPSEEK_MODEL,
+} from "./deepseek";
 import { notifyIncident } from "./notify";
 import { parsePasswordResetRequest, sendPasswordResetEmail } from "./passwordResetEmail";
 import { RateLimiter } from "./throttle";
@@ -39,7 +39,7 @@ import { sendVerificationEmail } from "./verificationEmail";
  *   POST /v1/classify/domain             { domain }              → Classification (by name only)
  *   POST /v1/incidents/{id}/notify       {}                      → { sent, alreadyNotified }
  *
- * Classification is done by a Gemini LLM from Google AI Studio (gemini.ts).
+ * Classification is done by a DeepSeek LLM (deepseek.ts).
  *
  * Errors: `{ error: { code, message, details } }` with codes from errors.ts.
  */
@@ -64,7 +64,7 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   if (request.method === "GET") {
     if (pathname === "/v1/health") {
-      return json({ ok: true, classifier: Boolean(env.GEMINI_API_KEY), model: env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL });
+      return json({ ok: true, classifier: Boolean(env.DEEPSEEK_API_KEY), model: env.DEEPSEEK_MODEL?.trim() || DEFAULT_DEEPSEEK_MODEL });
     }
     if (pathname === ASSET_LINKS_PATH) return assetLinks(env);
     if (pathname === ACTION_PATH || pathname === WEB_ACTION_PATH) return actionPage(new URL(request.url), env);
@@ -87,19 +87,19 @@ async function route(request: Request, env: Env): Promise<Response> {
     case "/v1/classify/text": {
       limit(caller.uid);
       const input = parseTextRequest(body);
-      return json(await classify(() => classifyTextWithGemini(gemini(env), input.text, input.url)));
+      return json(await classify(() => classifyTextWithDeepSeek(deepseek(env), input.text, input.url)));
     }
     case "/v1/classify/domain": {
       limit(caller.uid);
       const input = parseDomainRequest(body);
-      return json(await classify(() => classifyDomainWithGemini(gemini(env), input.domain)));
+      return json(await classify(() => classifyDomainWithDeepSeek(deepseek(env), input.domain)));
     }
     case "/v1/auth/send-verification":
       return json(await sendVerificationEmail(env, caller));
     case "/v1/classify/image": {
       limit(caller.uid);
       const input = parseImageRequest(body);
-      return json(await classify(() => classifyImageWithGemini(gemini(env), input.imageBase64, input.format, input.url, input.context)));
+      return json(await classify(() => classifyImageWithDeepSeek(deepseek(env), input.imageBase64, input.format, input.url, input.context)));
     }
   }
 
@@ -125,20 +125,20 @@ function limit(uid: string): void {
   }
 }
 
-function gemini(env: Env): GeminiConfig {
+function deepseek(env: Env): DeepSeekConfig {
   // No key = classification switched off on purpose; the app then uses its offline keyword filter.
-  if (!env.GEMINI_API_KEY) throw new ApiError("unavailable", "Klasifikasi AI tidak diaktifkan.");
-  return { apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL };
+  if (!env.DEEPSEEK_API_KEY) throw new ApiError("unavailable", "Klasifikasi AI tidak diaktifkan.");
+  return { apiKey: env.DEEPSEEK_API_KEY, model: env.DEEPSEEK_MODEL };
 }
 
-/** Runs a Gemini call and maps its failures to API errors. Page content is never logged. */
+/** Runs a DeepSeek call and maps its failures to API errors. Page content is never logged. */
 async function classify(call: () => Promise<Classification>): Promise<Classification> {
   try {
     return await call();
   } catch (err) {
-    if (err instanceof ApiError || !(err instanceof GeminiError)) throw err;
-    // The message holds Gemini's error detail (status, reason), never the content sent.
-    console.warn("Gemini failed", err.kind, err.status, err.message);
+    if (err instanceof ApiError || !(err instanceof DeepSeekError)) throw err;
+    // The message holds DeepSeek's error detail (status, reason), never the content sent.
+    console.warn("DeepSeek failed", err.kind, err.status, err.message);
     switch (err.kind) {
       case "timeout":
         throw new ApiError("deadline-exceeded", "Klasifikasi terlalu lama.");
@@ -151,7 +151,10 @@ async function classify(call: () => Promise<Classification>): Promise<Classifica
       case "bad_request":
         throw new ApiError("invalid-argument", "Klasifikasi menolak input.");
       case "auth":
+      case "billing":
       case "config":
+      case "refused":
+      case "empty_answer":
       case "bad_response":
         throw new ApiError("internal", "Klasifikasi gagal.");
     }

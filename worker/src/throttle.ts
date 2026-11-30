@@ -3,7 +3,7 @@
  *
  * Best-effort only: the map lives in one function instance's memory, so the real limit grows with
  * the number of running instances and resets on cold start. It stops a single runaway client from
- * burning the Gemini quota; `maxInstances` caps the total. Use App Check / a Firestore counter if a
+ * burning the DeepSeek balance; `maxInstances` caps the total. Use App Check / a Firestore counter if a
  * hard limit is ever needed.
  */
 export class RateLimiter {

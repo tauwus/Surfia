@@ -5,7 +5,7 @@ import com.ayomancing.surfia.data.remote.SurfiaApi
 /**
  * [RemoteClassifier] backed by the Worker's `/v1/classify/text`, `/v1/classify/image` and
  * `/v1/classify/domain`
- * (the Gemini LLM behind it). Any failure, including "AI classification not enabled" (503), throws, and
+ * (the DeepSeek LLM behind it). Any failure, including "AI classification not enabled" (503), throws, and
  * [SurfiaContentClassifier] then falls back to the keyword filter.
  */
 class WorkerRemoteClassifier(private val api: SurfiaApi) : RemoteClassifier {
