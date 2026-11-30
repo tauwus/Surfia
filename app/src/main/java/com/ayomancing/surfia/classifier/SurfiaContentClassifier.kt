@@ -97,7 +97,9 @@ class SurfiaContentClassifier(
 
         val base64 = withContext(Dispatchers.Default) { runCatching { imagePreparer(image) }.getOrNull() }
             ?: return unavailable()
-        val result = callRemote { client.classifyImage(base64, ImageFormat.Jpeg, url, context) } ?: return unavailable()
+        val result = callRemote(IMAGE_REMOTE_TIMEOUT_MILLIS) {
+            client.classifyImage(base64, ImageFormat.Jpeg, url, context)
+        } ?: return unavailable()
         return verdictFrom(result.probabilities, VerdictSource.Llm, result)
             // A Worker that only sends scores: an image over the threshold is covered and
             // reported, as before; only the LLM's own decision blocks a whole page for an image.
@@ -161,9 +163,9 @@ class SurfiaContentClassifier(
     }
 
     /** Calls the LLM with a timeout; null on timeout or any error (the caller falls back). */
-    private suspend fun <T> callRemote(block: suspend () -> T): T? = try {
+    private suspend fun <T> callRemote(timeoutMillis: Long = REMOTE_TIMEOUT_MILLIS, block: suspend () -> T): T? = try {
         val started = nowMillis()
-        withTimeoutOrNull(REMOTE_TIMEOUT_MILLIS) { block() }
+        withTimeoutOrNull(timeoutMillis) { block() }
             .also { if (it == null) onRemoteFailure("no answer within ${nowMillis() - started} ms") }
     } catch (e: CancellationException) {
         // Rethrow if we were cancelled; a cancelled Firebase task just counts as a failure.
@@ -171,7 +173,7 @@ class SurfiaContentClassifier(
         onRemoteFailure("cancelled: ${e.message?.take(160)}")
         null
     } catch (e: Exception) {
-        onRemoteFailure("${e::class.simpleName}: ${e.message?.take(160)}")
+        onRemoteFailure("${e::class.simpleName}: ${e.message?.take(160)}${e.cause?.let { " (cause ${it::class.simpleName}: ${it.message?.take(120)})" }.orEmpty()}")
         null
     }
 
@@ -200,5 +202,12 @@ class SurfiaContentClassifier(
         const val MAX_TEXT_CHARS = 12_000
 
         const val REMOTE_TIMEOUT_MILLIS = 8_000L
+
+        /**
+         * Images get longer: on a slow uplink (a few hundred kbit/s) the upload alone takes
+         * seconds, before the Worker's own 7 s LLM budget starts. Images are covered or blurred
+         * while they wait, so waiting longer only delays showing a safe one.
+         */
+        const val IMAGE_REMOTE_TIMEOUT_MILLIS = 15_000L
     }
 }

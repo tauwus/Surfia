@@ -91,8 +91,13 @@ class ScreenCapture(private val service: AccessibilityService) {
     private companion object {
         const val TAG = "SurfiaCapture"
 
-        /** The classifier accepts up to 1568 px per side; a phone screen scales to about 723×1568. */
-        const val MAX_SIDE = 1568
-        const val JPEG_QUALITY = 85
+        /**
+         * The classifier accepts up to 1568 px per side, but a smaller frame is still enough to
+         * judge a screen and uploads quickly on a slow connection (a few hundred kbit/s): a phone
+         * screen scales to about 443×960, roughly 50–80 KB. ImagePreparer re-encodes it at its
+         * own quality.
+         */
+        const val MAX_SIDE = 960
+        const val JPEG_QUALITY = 80
     }
 }

@@ -15,7 +15,8 @@ import java.util.Base64
  */
 object ImagePreparer {
 
-    private const val JPEG_QUALITY = 85
+    /** Enough to judge an image; kept low so it uploads quickly on a slow connection. */
+    private const val JPEG_QUALITY = 70
 
     /** Returns the base64 (no line breaks) JPEG, or null when [bytes] can't be decoded. */
     fun toBase64Jpeg(bytes: ByteArray): String? {
